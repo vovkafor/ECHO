@@ -16,7 +16,7 @@ try {
   app.on('console',msg=>{if(/chunk.*bytes|Detected sample rate/i.test(msg.text()))console.log(msg.text().match(/(?:Chunk|Emitting chunk|Detected sample rate)[^\n]{1,42}/i)?.[0])})
   const page=await app.firstWindow()
   page.setDefaultTimeout(10000)
-  await page.getByText('Start ECHO').click()
+  await page.getByRole('button',{name:'Начать',exact:true}).click()
   await page.getByRole('button',{name:'Контекст',exact:true}).click()
   await page.locator('.editor textarea').waitFor()
   const test=async fn=>app.evaluate(fn)

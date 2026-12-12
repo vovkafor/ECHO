@@ -364,7 +364,7 @@ function App(){
               {session.mode===m && <Check size={18} className="text-blue-400"/>}
             </button>)}
             <label>Custom instructions<input value={session.custom} onChange={e=>change({custom:e.target.value})}/></label>
-            <button className="primary" onClick={start}>Start ECHO <ArrowRight size={15}/></button>
+            <button className="primary" onClick={start}>Начать <ArrowRight size={15}/></button>
           </div>}
           {tab==='keys' && <div className="settings scroll">{[['⌘ K','Search or ask'],['⌘ ⇧ Space','Hide / Show'],['⌘ ⇧ H','Screen text in overlay'],['⌘ ⇧ ⌥ H','Screenshot for Vision'],['⌘ ⇧ U','CV from clipboard'],['⌘ ⇧ J','Job from clipboard'],['Enter','Send'],['Esc','Close / Collapse']].map(([key,title])=><div className="mode" key={key}><span>{title}</span><kbd>{key}</kbd></div>)}</div>}
           {tab==='about' && <div className="settings scroll"><BrandIcon size={48}/><h2>ECHO</h2><p>Версия 2.7.0 · AGPLv3 · Apple Silicon</p><p>{info.config.local}</p></div>}

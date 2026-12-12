@@ -18,6 +18,9 @@ for (const file of ['index.html','preload.cjs','../LICENSE','../NOTICE.md']) fs.
 fs.mkdirSync('out/font',{recursive:true})
 for (const font of fs.readdirSync('../src/font').filter(name=>name.endsWith('.otf')))
   fs.copyFileSync(path.join('../src/font',font),path.join('out/font',font))
+const displayFont = 'node_modules/@fontsource-variable/unbounded'
+fs.copyFileSync(displayFont+'/files/unbounded-latin-wght-normal.woff2','out/font/unbounded.woff2')
+fs.copyFileSync(displayFont+'/LICENSE','out/font/Unbounded-LICENSE.txt')
 const theme = loadConfig(path.resolve('../tailwind.config.js'))
 theme.content = ['./*.jsx','../src/components/TopSearchPill.tsx','../src/components/ui/{TopPill,RollingTranscript}.tsx']
 const styles = await postcss([tailwind(theme)]).process(fs.readFileSync('../src/index.css','utf8'),{from:'../src/index.css'})

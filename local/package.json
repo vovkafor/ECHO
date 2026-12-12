@@ -11,13 +11,14 @@
     "test": "node --test test/*.test.mjs"
   },
   "devDependencies": {
-    "@electron/packager": "^19.0.0",
+    "@electron/packager": "20.3.1",
+    "@fontsource-variable/unbounded": "5.3.1",
     "electron": "^42.0.0",
-    "esbuild": "^0.27.0",
+    "esbuild": "0.28.2",
     "framer-motion": "12.38.0",
     "lucide-react": "^0.460.0",
     "playwright-core": "^1.66.0",
-    "postcss": "8.5.14",
+    "postcss": "8.5.35",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-markdown": "^10.1.0",

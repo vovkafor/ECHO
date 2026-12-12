@@ -19,7 +19,7 @@ try {
   const input = page.locator('.composer textarea')
   const mode = page.locator('.tools select')
   const log = []
-  await page.getByText('Start ECHO').click()
+  await page.getByRole('button',{name:'Начать',exact:true}).click()
   await input.waitFor()
   console.log('macOS',await app.evaluate(({systemPreferences})=>['microphone','screen'].map(k=>[k,systemPreferences.getMediaAccessStatus(k)])))
   assert.equal(await page.locator('.badge').innerText(),'Локально')
@@ -49,7 +49,7 @@ try {
     await page.getByText('Сессия сохранена на этом Mac').waitFor()
     assert.ok(!(await readFile(path.join(profile,'session.json'),'utf8')).includes('евро'))
     await page.reload()
-    await page.getByText('Start ECHO').click()
+    await page.getByRole('button',{name:'Начать',exact:true}).click()
     await page.locator('article').nth(1).waitFor()
     assert.equal(await page.locator('article').count(),2)
     console.log('PASS encrypted save + restore')

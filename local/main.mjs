@@ -138,7 +138,7 @@ function register() {
 
 app.whenReady().then(async()=>{
   win = new BrowserWindow({
-    titleBarStyle:'hiddenInset',trafficLightPosition:{x:14,y:14},
+    titleBarStyle:'hiddenInset',trafficLightPosition:{x:19,y:23},
     width:1200,height:800,minWidth:780,minHeight:520,
     transparent:true,backgroundColor:'#00000000',hasShadow:false,show:false,
     webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'preload.cjs')}

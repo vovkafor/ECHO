@@ -14,7 +14,7 @@ const app=await electron.launch({
 try {
   const page=await app.firstWindow()
   page.setDefaultTimeout(15000)
-  await page.getByText('Start ECHO').click()
+  await page.getByRole('button',{name:'Начать',exact:true}).click()
   let i=0
   async function ask(q,expected) {
     await page.getByAltText('Снимок').waitFor()
@@ -30,7 +30,7 @@ try {
     console.log('vision',Date.now()-t,'ms',expected.test(text)?'PASS':'REVIEW')
     assert.ok(expected.test(text))
   }
-  for (const [file,q,re] of [[path.resolve('cube.png'),'Какую геометрическую фигуру изображает логотип? Одно слово.',/куб/i],[animal,'Какое животное на фото? Одно слово.',/зебр/i]]) {
+  for (const [file,q,re] of [[path.resolve('cube.png'),'Какой формы внешний контур логотипа? Назови многоугольник одним словом.',/шестиуголь|гексагон|hexagon/i],[animal,'Какое животное на фото? Одно слово.',/зебр/i]]) {
     await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({filePaths:[file]})},file)
     await page.getByTitle('Открыть фото').click()
     await ask(q,re)

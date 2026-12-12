@@ -69,7 +69,7 @@ function searchMeetings(meetings: Meeting[], query: string): SearchResult[] {
                 id: meeting.id,
                 type: 'meeting',
                 title: meeting.title,
-                subtitle: new Date(meeting.date).toLocaleDateString('en-US', {
+                subtitle: new Date(meeting.date).toLocaleDateString('ru-RU', {
                     month: 'short',
                     day: 'numeric'
                 }),
@@ -252,13 +252,13 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
             {/* Search Pill Container */}
             <div
                 ref={containerRef}
-                className="absolute left-1/2 -translate-x-1/2 top-[7px] no-drag z-40"
+                className="absolute left-1/2 -translate-x-1/2 top-[12px] no-drag z-40"
             >
                 <div className="relative">
                     <motion.div
                         initial={false}
                         animate={{
-                            width: isExpanded ? 480 : 340,
+                            width: isExpanded ? 460 : 340,
                         }}
                         transition={{
                             type: "spring",
@@ -274,7 +274,7 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
                                     relative overflow-hidden
                                     ${isLight ? 'bg-[#F2F2F7]/90' : 'bg-[#161618]/90'}
                                     backdrop-blur-xl backdrop-saturate-150
-                                    rounded-2xl
+                                    rounded-xl border border-white/[0.07]
                                     shadow-sm
                                 `}
                             >
@@ -286,6 +286,7 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
                                     <div className="absolute left-3 flex items-center pointer-events-none">
                                         <Search size={14} className="text-text-tertiary" />
                                     </div>
+                                    {state==='idle' && <kbd className="absolute right-3 pointer-events-none">⌘ K</kbd>}
                                     <input
                                         ref={inputRef}
                                         type="text"
@@ -294,13 +295,13 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
                                         onFocus={() => state === 'idle' && setState('focused')}
                                         className={`
                                         w-full bg-transparent
-                                        pl-9 pr-4 py-1
+                                        pl-9 pr-12 py-2
                                         text-[13px] text-text-primary
                                         placeholder-text-tertiary
                                         focus:outline-none
                                         ${state === 'idle' ? 'cursor-default' : 'cursor-text'}
                                     `}
-                                        placeholder="Search or ask anything..."
+                                        placeholder="Найти запись или спросить ECHO"
                                     />
                                 </div>
 
@@ -324,7 +325,7 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
                                                     {/* Explore Section */}
                                                     <div className="px-3 py-1">
                                                         <div className="text-[10px] font-semibold text-text-tertiary uppercase tracking-wider mb-1">
-                                                            Explore
+                                                            Действия
                                                         </div>
 
                                                         {/* AI Query Option */}
@@ -371,7 +372,7 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
                                                                 <Search size={12} className="text-text-secondary" />
                                                             </div>
                                                             <span className="text-[13px] text-text-secondary">
-                                                                Search for <span className="text-text-primary">"{query}"</span>
+                                                                Найти <span className="text-text-primary">"{query}"</span>
                                                             </span>
                                                         </motion.button>
                                                     </div>
@@ -380,7 +381,7 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
                                                     {sessionResults.length > 0 && (
                                                         <div className="px-3 py-1 mt-1">
                                                             <div className="text-[10px] font-semibold text-text-tertiary uppercase tracking-wider mb-1">
-                                                                Sessions
+                                                                Записи
                                                             </div>
 
                                                             <AnimatePresence initial={false} mode="popLayout">

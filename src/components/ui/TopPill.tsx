@@ -36,7 +36,7 @@ export default function TopPill({
                     {/* LOGO BUTTON */}
                     <button
                         onClick={onLogoClick}
-                        title="My ECHO"
+                        title="ECHO"
                         className={`
               w-7 h-7
               rounded-full
@@ -51,7 +51,7 @@ export default function TopPill({
                         <img
                             src={icon}
                             alt="ECHO"
-                            className="w-[24px] h-[24px] object-contain opacity-95 scale-105 rounded-full"
+                            className="w-[24px] h-[24px] object-contain opacity-95 scale-110"
                             draggable="false"
                             onDragStart={(e) => e.preventDefault()}
                         />

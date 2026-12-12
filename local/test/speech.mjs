@@ -27,7 +27,7 @@ try {
     await sleep(200)
   }
   assert.ok(page)
-  await page.getByText('Start ECHO').click()
+  await page.getByRole('button',{name:'Начать',exact:true}).click()
   await page.getByRole('button',{name:'Контекст',exact:true}).click()
   await page.locator('.editor textarea').waitFor({timeout:15000})
   const lang=process.argv.includes('--english')?'en-US':'ru-RU'
@@ -61,7 +61,7 @@ try {
     console.log(source,lang,report)
     if(!report.phrase)process.exitCode=1
     await page.reload()
-    await page.getByText('Start ECHO').click()
+    await page.getByRole('button',{name:'Начать',exact:true}).click()
     await page.getByRole('button',{name:'Контекст',exact:true}).click()
     await page.locator('.editor textarea').waitFor()
   }
