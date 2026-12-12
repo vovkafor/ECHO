@@ -1,0 +1,9 @@
+node_modules/
+local/out/
+local/artifacts/
+native-module/target/
+.DS_Store
+.env*
+*.log
+session.json
+router.json

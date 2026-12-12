@@ -1,0 +1,27 @@
+{
+  "name": "echo",
+  "private": true,
+  "version": "2.7.0-local.1",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "native": "cd ../native-module && LIBRARY_PATH=$(clang -print-resource-dir)/lib/darwin cargo build --locked --release --no-default-features",
+    "build": "npm run native && node build.mjs",
+    "start": "npm run build && electron out",
+    "package": "npm run build && node package.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "^19.0.0",
+    "electron": "^42.0.0",
+    "esbuild": "^0.27.0",
+    "framer-motion": "12.38.0",
+    "lucide-react": "^0.460.0",
+    "playwright-core": "^1.66.0",
+    "postcss": "8.5.14",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "tailwindcss": "3.4.19"
+  }
+}

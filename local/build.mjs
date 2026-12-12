@@ -1,0 +1,39 @@
+import {build} from 'esbuild'
+import {execFileSync} from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import os from 'node:os'
+import postcss from 'postcss'
+import tailwind from 'tailwindcss'
+import loadConfig from 'tailwindcss/loadConfig.js'
+
+if (process.platform !== 'darwin' || process.arch !== 'arm64') throw Error('Requires macOS arm64')
+fs.mkdirSync('out',{recursive:true})
+fs.rmSync('out/assets',{recursive:true,force:true})
+fs.copyFileSync('../native-module/target/release/libecho_audio.dylib','out/audio.node')
+execFileSync('swiftc',['-O','-module-cache-path',path.join(os.tmpdir(),'echo-swift'),'helper.swift',
+  ...['-sectcreate','__TEXT','__info_plist','helper-info.plist'].flatMap(flag=>['-Xlinker',flag]),
+  '-o','out/helper'],{stdio:'inherit'})
+for (const file of ['index.html','preload.cjs','../LICENSE','../NOTICE.md']) fs.copyFileSync(file,path.join('out',path.basename(file)))
+fs.mkdirSync('out/font',{recursive:true})
+for (const font of fs.readdirSync('../src/font').filter(name=>name.endsWith('.otf')))
+  fs.copyFileSync(path.join('../src/font',font),path.join('out/font',font))
+const theme = loadConfig(path.resolve('../tailwind.config.js'))
+theme.content = ['./*.jsx','../src/components/TopSearchPill.tsx','../src/components/ui/{TopPill,RollingTranscript}.tsx']
+const styles = await postcss([tailwind(theme)]).process(fs.readFileSync('../src/index.css','utf8'),{from:'../src/index.css'})
+fs.writeFileSync('out/style.css',styles.css + '\n' + fs.readFileSync('style.css','utf8'))
+const {name,version,license} = JSON.parse(fs.readFileSync('package.json'))
+fs.writeFileSync('out/package.json',JSON.stringify({name,productName:'ECHO',version,license,main:'main.cjs'}))
+const main = await build({
+  entryPoints:['main.mjs'], bundle:true, outfile:'out/main.cjs', platform:'node', format:'cjs',
+  external:['electron','./audio.node'], metafile:true,
+  plugins:[{name:'audio-only',setup(b){
+    b.onResolve({filter:/^\.\/nativeModuleLoader$/},()=>({path:path.resolve('native.cjs')}))
+  }}]
+})
+const ui = await build({entryPoints:['app.jsx'],bundle:true,minify:true,outfile:'out/app.js',metafile:true,
+  nodePaths:[path.resolve('node_modules')],jsx:'automatic',loader:{'.png':'file'},assetNames:'assets/[name]-[hash]'})
+for(const input of [...Object.keys(main.metafile.inputs),...Object.keys(ui.metafile.inputs)]) {
+  if (/premium|trial|licens(e|ing)|billing|telemetry|quota|donation|updat(er|eModal)/i.test(input) && !input.includes('node_modules/'))
+    throw Error('Unexpected dependency: ' + input)
+}

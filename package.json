@@ -1,0 +1,11 @@
+{
+  "name": "echo-desktop",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "local:install": "npm --prefix local ci",
+    "local:test": "npm --prefix local test",
+    "app:build": "npm --prefix local run package",
+    "start": "npm --prefix local start"
+  }
+}
