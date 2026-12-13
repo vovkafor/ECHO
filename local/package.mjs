@@ -15,7 +15,7 @@ execFileSync('/usr/bin/iconutil',['-c','icns',icons,'-o','artifacts/ECHO.icns'])
 const electronVersion = JSON.parse(fs.readFileSync('node_modules/electron/package.json')).version
 const [folder] = await packager({
   name:'ECHO', appBundleId:'local.echo.m4', platform:'darwin', arch:'arm64',
-  dir:'out', out:'artifacts', overwrite:true, electronVersion, asar:false, prune:false,
+  dir:'out', out:process.env.ECHO_OUTPUT || 'artifacts', overwrite:true, electronVersion, asar:false, prune:false,
   icon:'./artifacts/ECHO.icns',
   extendInfo:{
     NSMicrophoneUsageDescription:'Транскрипция микрофона на этом Mac.',

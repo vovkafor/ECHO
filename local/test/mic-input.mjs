@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 if(!process.argv.includes('--devices')) throw Error('Use --devices to enable microphone capture')
 const profile=await mkdtemp(path.join(tmpdir(),'echo-mic-'))
 const instance=await electron.launch({
-  executablePath:path.resolve('artifacts/ECHO-darwin-arm64/ECHO.app/Contents/MacOS/ECHO'),
+  executablePath:path.resolve(process.env.ECHO_OUTPUT||'artifacts','ECHO-darwin-arm64/ECHO.app/Contents/MacOS/ECHO'),
   args:['--user-data-dir='+profile], timeout:30000
 })
 try {

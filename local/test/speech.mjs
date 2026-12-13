@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 if(!process.argv.includes('--devices')) throw Error('Requires explicit --devices for microphone and system audio')
 const exec=promisify(execFile)
 const profile=await mkdtemp(path.join(tmpdir(),'echo-speech-'))
-const bundle=path.resolve('artifacts/ECHO-darwin-arm64/ECHO.app')
+const bundle=path.resolve(process.env.ECHO_OUTPUT||'artifacts','ECHO-darwin-arm64/ECHO.app')
 await exec('/usr/bin/open',['-n',bundle,'--args','--user-data-dir='+profile,'--remote-debugging-address=127.0.0.1','--remote-debugging-port=0'])
 let port
 for(let n=0;!port && n<100;n++){
@@ -27,9 +27,7 @@ try {
     await sleep(200)
   }
   assert.ok(page)
-  await page.getByRole('button',{name:'Начать',exact:true}).click()
-  await page.getByRole('button',{name:'Контекст',exact:true}).click()
-  await page.locator('.editor textarea').waitFor({timeout:15000})
+  await page.evaluate(()=>{window.segments=[];window.assistant.subscribe(e=>{if(e.speech)window.segments.push(e.speech)})})
   const lang=process.argv.includes('--english')?'en-US':'ru-RU'
   if(lang!=='ru-RU') await page.evaluate(async language=>{
     const {config}=await window.assistant.load()
@@ -39,12 +37,12 @@ try {
   const phrase=lang==='ru-RU'?['Milena','Сегодня хорошая погода. Проверка звука. Сегодня хорошая погода.']:['Samantha','Today is a beautiful day. Sound test. Today is a beautiful day.']
   await exec('/usr/bin/say',['-o',sample,'-v',...phrase])
   for(const source of process.argv.includes('--system-only')?['system']:['system','mic']){
-    await page.locator('.editor textarea').fill('')
+    await page.evaluate(()=>window.segments.length=0)
     console.log('Testing',source,lang)
-    await page.getByRole('button',{name:source==='mic'?'Микрофон':'Система',exact:true}).click({timeout:45000})
+    await page.evaluate(source=>window.assistant.record(source),source)
     try {
       await sleep(4300)
-      if(await page.locator('.stop').count()){
+      {
         await exec('/usr/bin/afplay',[sample],{timeout:12000})
         await sleep(2000)
       }
@@ -53,17 +51,11 @@ try {
     }
     await sleep(5500)
     const report=await page.evaluate(()=>{
-      const text=document.querySelector('.editor textarea').value
-      const error=document.querySelector('aside')?.innerText||''
-      return {transcribed:!!text,phrase:/погода|проверка|звука|сегодня|sound|beautiful|today/i.test(text),
-        status:error.split('\n').at(-1).slice(0,200)}
+      const text=window.segments.join(' ')
+      return {transcribed:!!text,phrase:/погода|проверка|звука|сегодня|sound|beautiful|today/i.test(text)}
     })
     console.log(source,lang,report)
     if(!report.phrase)process.exitCode=1
-    await page.reload()
-    await page.getByRole('button',{name:'Начать',exact:true}).click()
-    await page.getByRole('button',{name:'Контекст',exact:true}).click()
-    await page.locator('.editor textarea').waitFor()
   }
 }finally{
   await page?.evaluate(()=>window.assistant.quit()).catch(()=>{})

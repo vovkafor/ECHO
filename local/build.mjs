@@ -11,9 +11,9 @@ if (process.platform !== 'darwin' || process.arch !== 'arm64') throw Error('Requ
 fs.mkdirSync('out',{recursive:true})
 fs.rmSync('out/assets',{recursive:true,force:true})
 fs.copyFileSync('../native-module/target/release/libecho_audio.dylib','out/audio.node')
-execFileSync('swiftc',['-O','-module-cache-path',path.join(os.tmpdir(),'echo-swift'),'helper.swift',
+for(const target of ['helper','meeting']) execFileSync('swiftc',[...(target==='meeting'?['-parse-as-library']:[]),'-O','-module-cache-path',path.join(os.tmpdir(),'echo-swift'),target+'.swift',
   ...['-sectcreate','__TEXT','__info_plist','helper-info.plist'].flatMap(flag=>['-Xlinker',flag]),
-  '-o','out/helper'],{stdio:'inherit'})
+  '-o','out/'+target],{stdio:'inherit'})
 for (const file of ['index.html','preload.cjs','../LICENSE','../NOTICE.md']) fs.copyFileSync(file,path.join('out',path.basename(file)))
 fs.mkdirSync('out/font',{recursive:true})
 for (const font of fs.readdirSync('../src/font').filter(name=>name.endsWith('.otf')))

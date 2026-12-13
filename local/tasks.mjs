@@ -113,7 +113,8 @@ export function report(raw, cv) {
 
 // Small models sometimes inflect a quoted deadline as if it followed «в».
 // Only restore a form present in the actual meeting, never infer a different day.
-function restoreDeadlines(text, context) {
+export function restoreDeadlines(text, context) {
+  if (/до четверга/iu.test(context)) text=text.replace(/до четверги/giu,'до четверга')
   return text.replace(/(?<![а-яё])к (понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)(?![а-яё])/giu,(raw,day)=>{
     const stem=day.toLowerCase()
     const dative=stem.endsWith('у') ? stem.slice(0,-1)+'е' : stem==='воскресенье' ? 'воскресенью' : stem+'у'

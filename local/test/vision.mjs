@@ -1,3 +1,4 @@
+import {isolatedStore} from './profile.mjs'
 import {_electron as electron} from 'playwright-core'
 import {mkdtemp,readFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
@@ -8,31 +9,33 @@ const profile=await mkdtemp(path.join(tmpdir(),'echo-vision-'))
 const animal=path.join(profile,'photo.png')
 execFileSync('/usr/bin/sips',['-s','format','png','/Library/User Pictures/Animals/Zebra.heic','--out',animal])
 const app=await electron.launch({
-  executablePath:path.resolve('artifacts/ECHO-darwin-arm64/ECHO.app/Contents/MacOS/ECHO'),
+  executablePath:path.resolve(process.env.ECHO_OUTPUT||'artifacts','ECHO-darwin-arm64/ECHO.app/Contents/MacOS/ECHO'),
   args:['--user-data-dir='+profile],timeout:20000
 })
 try {
   const page=await app.firstWindow()
+  await isolatedStore(app)
   page.setDefaultTimeout(15000)
-  await page.getByRole('button',{name:'Начать',exact:true}).click()
-  let i=0
+  await page.locator('#capture').uncheck()
+  await page.locator('#language').selectOption('ru')
+  await page.locator('#go').click()
   async function ask(q,expected) {
-    await page.getByAltText('Снимок').waitFor()
-    const field=page.locator('.composer textarea')
+    await page.locator('.composer button').nth(2).waitFor()
+    const field=page.locator('#prompt')
     await field.fill(q)
     const t=Date.now()
     await field.press('Enter')
-    const card=page.locator('article').nth(i++)
-    await card.locator('button').waitFor({timeout:95000})
-    const text=await card.locator('.ai-response-card').innerText()
-    assert.match(await card.locator('small').innerText(),/ollama · qwen3-vl:4b/)
-    assert.equal(await page.getByAltText('Снимок').count(),0)
-    console.log('vision',Date.now()-t,'ms',expected.test(text)?'PASS':'REVIEW')
+    await page.waitForFunction(()=>!document.querySelector('#prompt').value && !document.querySelector('#send').disabled,null,{timeout:95000})
+    const text=await page.locator('.spoken').innerText()
+    assert.match(await page.locator('.model').innerText(),/ollama · qwen3-vl:4b/)
+    assert.equal(await page.locator('.composer button').count(),2)
+    console.log('vision',Date.now()-t,'ms',text.slice(0,90))
     assert.ok(expected.test(text))
   }
   for (const [file,q,re] of [[path.resolve('cube.png'),'Какой формы внешний контур логотипа? Назови многоугольник одним словом.',/шестиуголь|гексагон|hexagon/i],[animal,'Какое животное на фото? Одно слово.',/зебр/i]]) {
     await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({filePaths:[file]})},file)
-    await page.getByTitle('Открыть фото').click()
+    await page.locator('.composer button').first().click()
+    await page.getByText('Фото',{exact:true}).click()
     await ask(q,re)
   }
   if (process.argv.includes('--devices')) {
@@ -46,8 +49,9 @@ try {
     },(await readFile(animal)).toString('base64'))
     await page.waitForTimeout(650)
     try {
-      await page.evaluate(()=>document.querySelector('[title^="Снимок экрана"]').click())
-      await page.getByAltText('Снимок').waitFor()
+      await page.locator('.composer button').first().click()
+      await page.getByText('Снимок',{exact:true}).click()
+      await page.locator('.composer button').nth(2).waitFor()
     } finally {
       await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith('data:'))?.destroy())
     }

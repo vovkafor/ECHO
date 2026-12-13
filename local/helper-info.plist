@@ -10,5 +10,8 @@
   <string>1</string>
   <key>NSSpeechRecognitionUsageDescription</key>
   <string>Распознавание речи из выбранного источника для подсказок ECHO. Обработка выполняется на этом Mac.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Запись голоса в текущей комнате ECHO.</string>
+  <key>NSScreenCaptureUsageDescription</key><string>Запись экрана для текущей встречи.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>Запись звука встречи.</string>
 </dict>
 </plist>

@@ -1,10 +1,12 @@
-import {app, BrowserWindow, globalShortcut, ipcMain, safeStorage, Menu, screen} from 'electron'
+import {recorder} from './recorder.mjs'
+import {liveTask, passRate} from './live.mjs'
+import {app, BrowserWindow, ipcMain, safeStorage, Menu, screen} from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {answer, defaults, routes, providers, warm} from './router.mjs'
 import {capture, record, stopAudio} from './capture.mjs'
-import {task} from './tasks.mjs'
+import {task,restoreDeadlines} from './tasks.mjs'
 import {modes} from './modes.mjs'
 
 app.setName('ECHO')
@@ -15,6 +17,7 @@ let win, active
 const send = payload => {
   if (win && !win.isDestroyed()) win.webContents.send('local:event',payload)
 }
+const meeting=recorder(root,send)
 const file = name => path.join(root,name+'.json')
 function read(name, fallback) {
   if (!fs.existsSync(file(name))) return fallback
@@ -62,7 +65,7 @@ function layout({overlay, height, wide, privacy, folded}) {
   if (!floating) return
   const anchor = switching ? overlayBounds : bounds
   const area = screen.getDisplayMatching(anchor || launcherBounds).workArea
-  const width = Math.min(area.width,folded ? 180 : wide ? 780 : 600)
+  const width = Math.min(area.width,folded ? 248 : wide ? 780 : 600)
   const h = Math.min(area.height,Math.max(42,Math.ceil(Number(height) || 200)))
   const cx = anchor ? anchor.x + anchor.width/2 : area.x + area.width/2
   const x = Math.max(area.x,Math.min(Math.round(cx-width/2),area.x+area.width-width))
@@ -71,11 +74,13 @@ function layout({overlay, height, wide, privacy, folded}) {
 }
 
 const handlers = {
+  begin:data=>meeting.begin(data,win,app.commandLine.hasSwitch('echo-fixture')),
+  end:meeting.end,video:meeting.video,
   layout,
   load() {
     const options = {...settings(),modes:Object.keys(modes)}
     try {
-      const saved = read('session',null)
+      const saved = read('rooms',null) ?? read('session',null)
       return {...options,session:saved ? JSON.parse(decrypt(saved)) : {}}
     } catch {
       return {...options,session:{},notice:'Сохранённая сессия недоступна. Проверьте Связку ключей, прежде чем перезаписывать данные.'}
@@ -94,15 +99,18 @@ const handlers = {
     return settings()
   },
   store(data) {
-    if (data === null) fs.rmSync(file('session'),{force:true})
-    else write('session',encrypt(JSON.stringify(data)))
+    if (data === null) fs.rmSync(file('rooms'),{force:true})
+    else write('rooms',encrypt(JSON.stringify(data)))
   },
   async run(data) {
     if (active) throw Error('Дождитесь ответа или остановите генерацию')
     const {config,keys} = read('router',{config:defaults,keys:{}})
     const mode = Object.hasOwn(modes,data.mode) && modes[data.mode]
-    if (!mode) throw Error('Выберите режим')
-    const request = task(data,mode)
+    if (!mode && !data.live) throw Error('Выберите режим')
+    const computed=data.live&&passRate(data)
+    if(computed)return {text:computed,source:"ECHO · %",private:true,failures:[]}
+    const request = data.live ? liveTask(data) : task(data,mode)
+    if(data.live && data.context)request.format=text=>restoreDeadlines(text,data.context)
     active = new AbortController()
     try {
       return await answer({...request,config,progress:event=>send({...event,requestId:data.requestId}),signal:active.signal,
@@ -122,16 +130,8 @@ function register() {
       throw Error('Недопустимый источник IPC')
     return fn(arg)
   })
-  const toggle = () => win.isVisible() ? win.hide() : win.show()
-  const shortcuts = [
-    ['Command+Shift+Space',toggle],
-    ['Command+Shift+J',()=>{win.show();send({shortcut:'job'})}],
-    ['Command+Shift+U',()=>{win.show();send({shortcut:'cv'})}]
-  ]
-  const missed = shortcuts.filter(([key,fn])=>!globalShortcut.register(key,fn))
-  if (missed.length) win.webContents.once('did-finish-load',()=>send({notice:'Заняты сочетания '+missed.map(s=>s[0]).join(', ')}))
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    {label:'ECHO',submenu:[{label:'Показать оверлей',click:()=>win.show()},{role:'quit'}]},
+    {label:'ECHO',submenu:[{role:'quit'}]},
     {role:'editMenu'}
   ]))
 }
@@ -145,6 +145,15 @@ app.whenReady().then(async()=>{
   })
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',e=>e.preventDefault())
+  let closing=false
+  win.on('close',event=>{
+    if(!meeting.active)return
+    event.preventDefault()
+    if(closing)return
+    closing=true
+    active?.abort()
+    void meeting.end().finally(()=>win.close())
+  })
   register()
   await win.loadURL(url)
   void warm(settings().config).catch(()=>{})
@@ -154,6 +163,6 @@ app.on('activate',()=>win?.show())
 app.on('window-all-closed',()=>app.quit())
 app.on('before-quit',()=>{
   active?.abort()
-  globalShortcut.unregisterAll()
+
   void stopAudio()
 })

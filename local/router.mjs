@@ -41,7 +41,7 @@ export function routes(config) {
   return chain
 }
 
-async function stream(route, messages, key, signal, progress, json, image, spoken) {
+async function stream(route, messages, key, signal, progress, json, image, spoken, budget) {
   const {name, url, model} = route
   const ollama = name === 'ollama'
   // The small Qwen3 model can mix its draft into message.content even with think:false.
@@ -71,8 +71,8 @@ async function stream(route, messages, key, signal, progress, json, image, spoke
     messages = messages.map((m,i)=>i===messages.length-1 ? {...m,images:[image]} : m)
   }
   const options = ollama
-    ? {...(!image && {think:false}), keep_alive:image?'1m':'5m', options:{num_ctx:8192, num_predict:1800, temperature:spoken?0.25:0.5, seed:42, repeat_penalty:1.12, repeat_last_n:256}, ...(json && {format:json})}
-    : {temperature:0.25, max_tokens:1800, ...(json && {response_format:{type:'json_object'}})}
+    ? {...(!image && {think:false}), keep_alive:image?'1m':'5m', options:{num_ctx:8192, num_predict:budget||1800, temperature:spoken?0.25:0.5, seed:42, repeat_penalty:1.12, repeat_last_n:256}, ...(json && {format:json})}
+    : {temperature:0.25, max_tokens:budget||1800, ...(json && {response_format:{type:'json_object'}})}
   if (ollama && model.startsWith('qwen3:')) messages = messages.map(m => m.role === 'system' ? {...m, content:m.content + ' /no_think'} : m)
   const res = await post(url, {model, messages, stream:true, ...options})
   let result = '', actual = model, pending = '', complete = false
@@ -108,7 +108,7 @@ async function stream(route, messages, key, signal, progress, json, image, spoke
   return {text:result, model:actual}
 }
 
-export async function answer({config, messages, keyFor, progress = () => {}, signal, format, schema, image, localOnly, spoken}) {
+export async function answer({config, messages, keyFor, progress = () => {}, signal, format, schema, image, localOnly, spoken, budget}) {
   const failures = []
   const chain=image ? {...config, engine:'ollama',port:config.engine==='ollama'?config.port:11434,
     local:config.vision || defaults.vision,cloud:false} : localOnly ? {...config,cloud:false} : config
@@ -120,7 +120,7 @@ export async function answer({config, messages, keyFor, progress = () => {}, sig
     try {
       const key = route.remote ? keyFor(route.name) : undefined
       if (route.remote && !key) throw Error('Нет ключа')
-      const response = await stream(route, messages, key, signal ? AbortSignal.any([timer,signal]) : timer, progress, schema, image, spoken)
+      const response = await stream(route, messages, key, signal ? AbortSignal.any([timer,signal]) : timer, progress, schema, image, spoken, budget)
       signal?.throwIfAborted()
       const text = format ? format(response.text) : response.text
       const source = route.name + ' · ' + response.model

@@ -7,3 +7,5 @@ native-module/target/
 *.log
 session.json
 router.json
+rooms.json
+Recordings/

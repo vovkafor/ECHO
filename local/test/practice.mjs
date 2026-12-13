@@ -1,105 +1,72 @@
+// End-to-end local model tests with synthetic data, no screen or microphone access.
 import {_electron as electron} from 'playwright-core'
-import {mkdtemp,readFile,writeFile} from 'node:fs/promises'
+import {mkdtemp} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import assert from 'node:assert/strict'
+import {isolatedStore} from './profile.mjs'
 
-const profile = await mkdtemp(path.join(tmpdir(),'echo-practice-'))
-console.log('Test profile',profile)
-const app = await electron.launch({
-  executablePath:path.resolve('artifacts/ECHO-darwin-arm64/ECHO.app/Contents/MacOS/ECHO'),
+const profile=await mkdtemp(path.join(tmpdir(),'echo-practice-'))
+const app=await electron.launch({
+  executablePath:path.resolve(process.env.ECHO_OUTPUT||'artifacts','ECHO-darwin-arm64/ECHO.app/Contents/MacOS/ECHO'),
   args:['--user-data-dir='+profile],timeout:20000
 })
-try {
-  const page = await app.firstWindow()
-  page.setDefaultTimeout(12000)
-  const errors = []
-  page.on('pageerror',e=>errors.push(e.message))
-  const btn = name=>page.getByRole('button',{name,exact:true})
-  const input = page.locator('.composer textarea')
-  const mode = page.locator('.tools select')
-  const log = []
-  await page.getByRole('button',{name:'Начать',exact:true}).click()
-  await input.waitFor()
-  console.log('macOS',await app.evaluate(({systemPreferences})=>['microphone','screen'].map(k=>[k,systemPreferences.getMediaAccessStatus(k)])))
-  assert.equal(await page.locator('.badge').innerText(),'Локально')
-  async function ask(prompt,expected,action,shot) {
-    const i = await page.locator('article').count()
-    if(!action) await input.fill(prompt)
-    const start = Date.now()
-    if(action) await btn(action).click()
-    else await input.press('Enter')
-    const card=page.locator('article').nth(i)
-    await card.locator('button').waitFor({timeout:160000})
-    const ms = Date.now()-start
-    const source = await card.locator('small').innerText()
-    const text = await card.evaluate(el=>Array.from(el.children).slice(2).filter(n=>n.tagName!=='DETAILS').map(n=>n.innerText).join('\n'))
-    const ok = expected.every(re=>re.test(text))
-    const turn = {prompt:action||prompt,source,text,ms,ok}
-    log.push(turn)
-    console.log(ok?'PASS':'REVIEW', ms, source, turn.prompt, text.slice(0,650))
-    await writeFile(path.join(profile,'answers.json'),JSON.stringify(log,null,2))
-    assert.match(source,/^ollama · qwen3:/)
-    if(shot) await page.screenshot({path:path.join(profile,shot+'.png'),scale:'css'})
+try{
+  const page=await app.firstWindow()
+  await isolatedStore(app)
+  page.setDefaultTimeout(30000)
+  const el=css=>page.locator(css)
+  const rooms=el('.room')
+  const begin=async i=>{
+    await rooms.nth(i).click()
+    await el('#capture').uncheck()
+    await el('#go').click()
+    await el('#prompt').waitFor()
   }
-  await ask('Цена была 120 евро. После скидки 25% сколько нужно заплатить? Ответь кратко.',[/90/])
-  await ask('А если из этой суммы вычесть ещё 10 евро? Назови только итог.',[/80/],null,'dialog')
-  if (process.argv.includes('--storage')) {
-    await page.locator('[title="Сохранить тексты и ответы на Mac"]').click({timeout:90000})
-    await page.getByText('Сессия сохранена на этом Mac').waitFor()
-    assert.ok(!(await readFile(path.join(profile,'session.json'),'utf8')).includes('евро'))
-    await page.reload()
-    await page.getByRole('button',{name:'Начать',exact:true}).click()
-    await page.locator('article').nth(1).waitFor()
-    assert.equal(await page.locator('article').count(),2)
-    console.log('PASS encrypted save + restore')
+  const ask=async(input,re)=>{
+    const start=Date.now()
+    await el('#prompt').fill(input)
+    await el('#send').click()
+    await page.waitForFunction(()=>document.querySelector('#prompt').value==='' && !document.querySelector('#send').disabled)
+    const response=await el('.spoken').innerText()
+    console.log(Date.now()-start,response)
+    assert.match(response,re)
   }
-  if (await btn('Контекст').isVisible()) await btn('Контекст').click()
-  await mode.selectOption('Собеседование')
-  await page.locator('.editor textarea').fill('Мой опыт: я разработал сервис на Python и сократил задержку на 30%. Вопрос интервьюера: Каким результатом вы гордитесь?')
-  await ask('',[/30/,/Python/i],'Что ответить','interview')
-  await btn('Контекст').click()
-  await page.locator('.editor textarea').fill('На встрече договорились, что Ирина пришлёт макет в среду, а Павел проверит API к пятнице.')
-  await mode.selectOption('Встреча')
-  await ask('',[/Ирин/i,/Пав/i,/сред/i,/пятниц/i],'Конспект')
-  await ask('',[/\?/],'Уточнить')
-  await btn('Контекст').click()
-  await page.locator('.editor textarea').fill('')
-  await mode.selectOption('Техническое интервью')
-  await ask('В чём разница между INNER JOIN и LEFT JOIN? Два коротких предложения.',[/INNER/i,/LEFT/i,/NULL|пуст|лев/i],null,'technical')
-  await mode.selectOption('Продажи')
-  await ask('Клиент сказал «слишком дорого». Предложи один вопрос клиенту для уточнения возражения.',[/\?/])
-  await mode.selectOption('Рекрутинг')
-  await ask('Предложи один вопрос кандидату для проверки его опыта работы с Python.',[/Python/i,/\?/])
-  await mode.selectOption('Лекция')
-  await ask('Объясни одним предложением, что такое фотосинтез.',[/свет|солнеч/i])
-  await input.fill('Напиши рассказ из 1000 слов.')
-  await input.press('Enter')
-  await btn('Остановить').click()
-  await btn('Остановить').waitFor({state:'hidden'})
-  assert.equal(await page.locator('article').count(),log.length)
-  console.log('PASS cancel')
-  await btn('Настройки').click()
-  await page.getByLabel('Модели в порядке').fill('missing-practice-model, qwen3:4b')
-  await btn('Сохранить настройки').click()
-  await page.getByRole('dialog').waitFor({state:'hidden'})
-  await mode.selectOption('Ассистент')
-  await ask('Переведи на английский только фразу «Доброе утро».',[/^["«“]?good morning[.!»”"]*$/i])
-  assert.match(log.at(-1).source,/4b/)
-  await page.locator('article').last().locator('summary').click()
-  await page.getByText(/HTTP 404/).waitFor()
-  await page.screenshot({path:path.join(profile,'fallback.png'),scale:'css'})
-  await btn('Настройки').click()
-  await page.getByLabel('Модели в порядке').fill('qwen3:8b, qwen3:4b')
-  await btn('Сохранить настройки').click()
-  await page.getByRole('dialog').waitFor({state:'hidden'})
-  await btn('CV и вакансия').click()
-  await page.locator('.pair textarea').first().fill('Мария, разработчик. 2020–2024 Example. Писала сервисы на Python и PostgreSQL. Снизила задержку на 30%.')
-  await page.locator('.pair textarea').last().fill('Ищем backend разработчика. Требуется Python и PostgreSQL. Желателен опыт с Kafka. Возможны дежурства по выходным.')
-  await ask('',[/80%/,/Kafka.*нет подтверждения/i],'Сравнить','match')
-  await ask('',[/30%/,/письма/i],'Разбор CV')
-  await ask('',[/Kafka/i,/дежур/i],'Анализ вакансии')
-  assert.deepEqual(errors,[])
-  console.log('Passed',log.filter(t=>t.ok).length,'of',log.length)
-  assert.ok(log.every(t=>t.ok))
+  const finish=async()=>{
+    await el('#end').click()
+    await el('.details article').first().waitFor()
+    await page.waitForFunction(()=>!document.querySelector('.room').disabled)
+  }
+  await el('#documents').click()
+  await el('.modal textarea').first().fill('Maya. I led QA for Northwind. I reduced pipeline time by 37 percent using Pytest and parallel execution.')
+  await el('.modal .row button').first().click()
+  await begin(0)
+  await ask('How did you speed up testing?',/parallel|37|pytest/i)
+  await ask('What percent did you save?',/37/)
+  await ask('A test suite ran 200 tests with 14 failing. What percent passed?',/93%/)
+  await finish()
+  await begin(1)
+  await ask('Сколько будет 12 умножить на 11?',/132|сто тридцать два/)
+  await ask('Как вычислить долю успешных проверок, если 3 из 60 провалились?',/95/)
+  await finish()
+  await begin(2)
+  const id=await page.evaluate(async()=>(await window.assistant.load()).session.rooms[2].sessions[0].id)
+  for(const [source,text] of [
+    ['system','Решили выпустить версию в пятницу. Мария отвечает за тесты до четверга.'],
+    ['mic','Остаётся открытый вопрос с бюджетом.'],
+    ['system','Кто отвечает за тесты?']
+  ])await app.evaluate(({BrowserWindow},event)=>BrowserWindow.getAllWindows()[0].webContents.send('local:event',event),{type:'line',source,text,session:id})
+  await el('.model').waitFor()
+  await page.waitForFunction(()=>!document.querySelector('#send').disabled)
+  const reply=await el('.spoken').innerText()
+  console.log('auto',reply)
+  assert.match(reply,/Мари/)
+  await finish()
+  const notes=await el('.details article').first().innerText()
+  console.log('notes',notes)
+  assert.match(notes,/Мари/)
+  assert.match(notes,/четвер/)
+  assert.match(notes,/пятниц/)
+  assert.match(notes,/бюджет/)
+  assert.doesNotMatch(notes,/Northwind|37%|Pytest/i)
 }finally{await app.close()}
