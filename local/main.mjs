@@ -1,6 +1,6 @@
 import {recorder} from './recorder.mjs'
 import {liveTask, passRate} from './live.mjs'
-import {app, BrowserWindow, ipcMain, safeStorage, Menu, screen} from 'electron'
+import {app, BrowserWindow, ipcMain, safeStorage, Menu, screen, shell, systemPreferences} from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -13,7 +13,7 @@ app.setName('ECHO')
 const root = app.commandLine.getSwitchValue('user-data-dir') || path.join(app.getPath('appData'), app.getName())
 app.setPath('userData',root)
 const url = pathToFileURL(path.join(__dirname,'index.html')).href
-let win, active
+let win, active, fixture
 const send = payload => {
   if (win && !win.isDestroyed()) win.webContents.send('local:event',payload)
 }
@@ -74,8 +74,16 @@ function layout({overlay, height, wide, privacy, folded}) {
 }
 
 const handlers = {
-  begin:data=>meeting.begin(data,win,app.commandLine.hasSwitch('echo-fixture')),
+  begin:data=>{
+    if(app.commandLine.hasSwitch('echo-fixture')&&(!fixture||fixture.isDestroyed()))throw Error('Missing test window')
+    const check=app.commandLine.getSwitchValue('echo-test-window-id')
+    if(app.commandLine.hasSwitch('echo-test-window-id')&&(!/^\d+$/.test(check)||!app.commandLine.hasSwitch('user-data-dir')))
+      throw Error('Invalid test window')
+    return meeting.begin(data,win,fixture,check)
+  },
   end:meeting.end,video:meeting.video,
+  screenAccess:()=>systemPreferences.getMediaAccessStatus('screen')==='granted',
+  screenSettings:()=>shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'),
   layout,
   load() {
     const options = {...settings(),modes:Object.keys(modes)}
@@ -154,6 +162,13 @@ app.whenReady().then(async()=>{
     active?.abort()
     void meeting.end().finally(()=>win.close())
   })
+  if(app.commandLine.hasSwitch('echo-fixture')&&app.commandLine.hasSwitch('user-data-dir')){
+    fixture=new BrowserWindow({width:740,height:380,show:false,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}})
+    await fixture.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(
+      '<title>ECHO Test</title><body style="margin:0;background:#123765;color:white;display:grid;place-items:center;font:36px system-ui;height:100vh">What is the capital of France?</body>'))
+    fixture.showInactive()
+    win.once('closed',()=>fixture?.destroy())
+  }
   register()
   await win.loadURL(url)
   void warm(settings().config).catch(()=>{})

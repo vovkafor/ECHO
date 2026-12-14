@@ -6,8 +6,9 @@ import Vision
 import CoreImage
 import AVFoundation
 
+typealias Events = ([String:Any]) -> Void
 let outputLock = NSLock()
-func emit(_ data: [String:Any]) {
+func stdoutEvent(_ data: [String:Any]) {
     outputLock.lock()
     defer { outputLock.unlock() }
     if let bytes = try? JSONSerialization.data(withJSONObject:data) {
@@ -27,7 +28,9 @@ final class Channel: @unchecked Sendable {
     private var utterance:[Float]=[], silence=0
     private var lead:[Float]=[]
     private var started=false, heard=false
-    init?(_ name:String,_ locale:String){
+    let emit:Events
+    init?(_ name:String,_ locale:String,events:@escaping Events=stdoutEvent){
+        self.emit=events
         guard let recognizer=SFSpeechRecognizer(locale:Locale(identifier:locale)),recognizer.supportsOnDeviceRecognition else {
             emit(["type":"warning","code":"locale","source":name]);return nil
         }
@@ -98,7 +101,7 @@ final class Channel: @unchecked Sendable {
             if complete {return}
             if let result {
                 previous=result.bestTranscription.formattedString
-                emit(["type":"partial","text":previous,"source":self.name])
+                self.emit(["type":"partial","text":previous,"source":self.name])
             }
             if result?.isFinal==true || error != nil {done.signal()}
         }
@@ -122,7 +125,7 @@ final class Channel: @unchecked Sendable {
             emit(["type":"line","source":name,"text":text,"lag":ProcessInfo.processInfo.systemUptime-at])
         } else if status == .timedOut {emit(["type":"warning","code":"recognition","source":name])}
     }
-    static func drain() async {
+    static func drain(_ emit:@escaping Events=stdoutEvent) async {
         await withCheckedContinuation { (continuation:CheckedContinuation<Void,Never>) in
             DispatchQueue.global().async {
                 if pending.wait(timeout:.now()+9) == .timedOut {emit(["type":"warning","code":"recognition"])}
@@ -134,6 +137,8 @@ final class Channel: @unchecked Sendable {
 
 @available(macOS 15.0, *)
 final class Meeting: NSObject, SCStreamDelegate, SCStreamOutput, SCRecordingOutputDelegate, SCContentSharingPickerObserver, @unchecked Sendable {
+    let emit:Events
+    init(events:@escaping Events=stdoutEvent) { self.emit=events }
     let done = DispatchSemaphore(value:0)
     // Bound retained image memory while Vision loads its first language model.
     let slots = DispatchSemaphore(value:2)
@@ -177,7 +182,7 @@ final class Meeting: NSObject, SCStreamDelegate, SCStreamOutput, SCRecordingOutp
         ocr.async {
             defer { self.slots.signal() }
             #if ECHO_MOVIE
-            emit(["type":"ocr-start","width":image.width])
+            self.emit(["type":"ocr-start","width":image.width])
             #endif
             let request = VNRecognizeTextRequest()
             request.recognitionLanguages = ["en-US","ru-RU","uk-UA"]
@@ -187,16 +192,16 @@ final class Meeting: NSObject, SCStreamDelegate, SCStreamOutput, SCRecordingOutp
                 try VNImageRequestHandler(cgImage:image).perform([request])
                 let text = (request.results ?? []).compactMap{$0.topCandidates(1).first?.string}.joined(separator:"\n")
                 #if ECHO_MOVIE
-                emit(["type":"ocr-end","count":text.count])
+                self.emit(["type":"ocr-end","count":text.count])
                 #endif
                 if text != self.screenText {
                     self.screenText = text
-                    emit(["type":"screen","text":String(text.prefix(12000))])
+                    self.emit(["type":"screen","text":String(text.prefix(12000))])
                 }
-            } catch { emit(["type":"warning","code":"ocr"]) }
+            } catch { self.emit(["type":"warning","code":"ocr"]) }
         }
     }
-    // When macOS has not granted desktop access, ask for one window explicitly.
+    // Without desktop access, ask the user for a source through the OS picker.
     // A canceled picker never falls back to recording the desktop.
     private var selection: CheckedContinuation<SCContentFilter,Error>?
     func contentSharingPicker(_ picker:SCContentSharingPicker, didCancelFor stream:SCStream?) {
@@ -208,46 +213,92 @@ final class Meeting: NSObject, SCStreamDelegate, SCStreamOutput, SCRecordingOutp
     func contentSharingPicker(_ picker:SCContentSharingPicker, didUpdateWith filter:SCContentFilter, for stream:SCStream?) {
         DispatchQueue.main.async { self.selection?.resume(returning:filter);self.selection=nil }
     }
-    @MainActor func chooseWindow(_ fixture:String?) async throws -> SCContentFilter {
-        let picker = SCContentSharingPicker.shared
+    @MainActor private var stopped=false
+    @MainActor private var capturing=false
+    @MainActor func stop() {
+        guard !stopped else {return}
+        stopped=true
+        if selection != nil {
+            selection?.resume(throwing:CancellationError())
+            selection=nil
+        }
+        if capturing {stopStream()}
+    }
+    @MainActor private func stopStream(){
+        guard let stream else {return}
+        Task {
+            do {try await stream.stopCapture()}
+            catch {
+                emit(["type":"warning","code":"recording","detail":error.localizedDescription])
+                done.signal()
+            }
+        }
+    }
+    @MainActor private func checkStopped() throws {
+        if stopped {throw CancellationError()}
+    }
+    @MainActor func chooseSource(windowOnly:Bool=false) async throws -> SCContentFilter {
+        try checkStopped()
+        let picker=SCContentSharingPicker.shared
         picker.add(self)
-        var options = SCContentSharingPickerConfiguration()
-        options.allowedPickerModes = [.singleWindow]
-        options.allowsChangingSelectedContent = false
-        if fixture == nil {options.excludedBundleIDs = ["local.echo.m4"]}
-        picker.defaultConfiguration = options
-        picker.isActive = true
+        var options=SCContentSharingPickerConfiguration()
+        options.allowedPickerModes=windowOnly ? [.singleWindow]:[.singleDisplay,.singleWindow]
+        options.allowsChangingSelectedContent=false
+        options.excludedBundleIDs=[Bundle.main.bundleIdentifier ?? "local.echo.m4"]
+        picker.defaultConfiguration=options
+        picker.isActive=true
+        defer {picker.remove(self)}
         emit(["type":"picker"])
-        let selected:SCContentFilter = try await withCheckedThrowingContinuation { continuation in
+        return try await withCheckedThrowingContinuation { continuation in
             selection=continuation
-            picker.present(using:.window)
+            NSApp.activate()
+            if windowOnly {picker.present(using:.window)} else {picker.present()}
         }
-        if let id=fixture {
-            guard #available(macOS 15.2,*),selected.includedWindows.count==1,
-                String(selected.includedWindows[0].windowID)==id else {throw CancellationError()}
-        }
-        return selected
     }
     @MainActor func select(_ args:[String]) async throws -> SCContentFilter {
-        let fixture = args.count>5 ? args[5]:nil
-        let filter:SCContentFilter
-        if let content = try? await SCShareableContent.excludingDesktopWindows(false,onScreenWindowsOnly:true) {
-            if let id=fixture {
-                guard let window = content.windows.first(where:{String($0.windowID)==id}) else {throw NSError(domain:"Window",code:2)}
-                filter = SCContentFilter(desktopIndependentWindow:window)
-            } else {
-                guard let display = content.displays.first(where:{String($0.displayID)==args[4]}) ?? content.displays.first else {throw NSError(domain:"Screen",code:1)}
-                let own = content.applications.filter{$0.bundleIdentifier=="local.echo.m4" || $0.bundleIdentifier=="com.github.Electron"}
-                filter = SCContentFilter(display:display,excludingApplications:own,exceptingWindows:[])
+        if args.count==6 && args[5].hasPrefix("picker-") {
+            let filter=try await chooseSource(windowOnly:true)
+            guard #available(macOS 15.2,*), filter.includedWindows.count==1,
+                  String(filter.includedWindows[0].windowID)==String(args[5].dropFirst(7)) else {
+                throw NSError(domain:"EchoRecording",code:3,userInfo:[NSLocalizedDescriptionKey:"Wrong test window. No recording made."])
             }
-        } else { filter = try await chooseWindow(fixture) }
-        return filter
+            return filter
+        }
+        // The integration test may capture only its dedicated ECHO-owned window.
+        // If it is missing, fail closed. Never substitute the desktop.
+        if args.count>5 {
+            let own:SCShareableContent
+            if CGPreflightScreenCaptureAccess() {
+                own=try await SCShareableContent.excludingDesktopWindows(false,onScreenWindowsOnly:true)
+                emit(["type":"authorized"])
+            } else {
+                own=try await SCShareableContent.currentProcess
+                emit(["type":"ownWindow"])
+            }
+            guard let window=own.windows.first(where:{
+                String($0.windowID)==args[5] && $0.owningApplication?.processID==getpid()
+            }) else {throw NSError(domain:"EchoRecording",code:2,userInfo:[NSLocalizedDescriptionKey:"Test window unavailable"])}
+            return SCContentFilter(desktopIndependentWindow:window)
+        }
+        if CGPreflightScreenCaptureAccess(),
+           let content=try? await SCShareableContent.excludingDesktopWindows(false,onScreenWindowsOnly:true),
+           let display=content.displays.first(where:{String($0.displayID)==args[4]}) {
+            let own=content.applications.filter{$0.processID==getpid()}
+            emit(["type":"display"])
+            return SCContentFilter(display:display,excludingApplications:own,exceptingWindows:[])
+        }
+        return try await chooseSource()
     }
 
     @MainActor func run(_ args:[String], testWindow:SCContentFilter? = nil) async throws {
+        defer {
+            if SCContentSharingPicker.shared.isActive {SCContentSharingPicker.shared.isActive=false}
+            self.stream=nil
+        }
         let filter:SCContentFilter
         if let testWindow {filter=testWindow}
         else {filter=try await select(args)}
+        try checkStopped()
         let config = SCStreamConfiguration()
         let rect = filter.contentRect
         let scale = min(1.5, 1600/max(1,max(rect.width,rect.height)))
@@ -255,16 +306,18 @@ final class Meeting: NSObject, SCStreamDelegate, SCStreamOutput, SCRecordingOutp
         config.height = max(2,Int(rect.height*scale/2)*2)
         config.minimumFrameInterval = CMTime(value:1,timescale:12)
         config.capturesAudio = true
-        config.excludesCurrentProcessAudio = testWindow == nil
+        let selfTest=args.count==6 && !args[5].hasPrefix("picker-")
+        config.excludesCurrentProcessAudio = testWindow == nil && !selfTest
         config.captureMicrophone = args[3]=="mic"
         config.sampleRate = 48000
         config.channelCount = 2
         let auth = testWindow != nil ? SFSpeechRecognizer.authorizationStatus() : await withCheckedContinuation { continuation in
             SFSpeechRecognizer.requestAuthorization{continuation.resume(returning:$0)}
         }
+        try checkStopped()
         if auth == .authorized {
-            system = Channel("system",args[2])
-            if config.captureMicrophone {mic = Channel("mic",args[2])}
+            system = Channel("system",args[2],events:emit)
+            if config.captureMicrophone {mic = Channel("mic",args[2],events:emit)}
         } else {emit(["type":"warning","code":"speech"])}
         let stream = SCStream(filter:filter,configuration:config,delegate:self)
         self.stream = stream
@@ -279,29 +332,27 @@ final class Meeting: NSObject, SCStreamDelegate, SCStreamOutput, SCRecordingOutp
         file.videoCodecType = .h264
         let recording = SCRecordingOutput(configuration:file,delegate:self)
         try stream.addRecordingOutput(recording)
+        // Web Audio runs in a separate Chromium process. For an own-window
+        // integration test the audio must come from the window owner itself.
+        let testSound:AVAudioPlayer?
+        if selfTest {
+            let sample=file.outputURL.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("test.wav")
+            testSound=try AVAudioPlayer(contentsOf:sample)
+        } else {testSound=nil}
+        defer {testSound?.stop()}
         try await stream.startCapture()
-        DispatchQueue.global().async {
-            if testWindow == nil {_ = readLine()} else {Thread.sleep(forTimeInterval:18)}
-            Task {
-                do {try await stream.stopCapture()} catch {self.done.signal()}
-            }
-        }
+        if let testSound {testSound.play(atTime:testSound.deviceCurrentTime+1.2)}
+        capturing=true
+        if stopped {stopStream()}
+        #if ECHO_MOVIE
+        Task {try? await Task.sleep(nanoseconds:18_000_000_000);self.stop()}
+        #endif
         await withCheckedContinuation { (continuation:CheckedContinuation<Void,Never>) in
             DispatchQueue.global().async { self.done.wait(); continuation.resume() }
         }
+        capturing=false
         frames.sync {system?.finish(); mic?.finish()}
-        await Channel.drain()
+        await Channel.drain(emit)
         emit(["type":"finished"])
     }
 }
-
-#if !ECHO_SAMPLES && !ECHO_MOVIE
-@main struct Recorder {
-    static func main() async {
-        guard #available(macOS 15.0,*), CommandLine.arguments.count >= 5 else {exit(2)}
-        NSApplication.shared.setActivationPolicy(.accessory)
-        do {try await Meeting().run(CommandLine.arguments)}
-        catch {emit(["type":"warning","code":"capture","detail":error.localizedDescription]); exit(1)}
-    }
-}
-#endif

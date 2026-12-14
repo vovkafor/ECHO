@@ -102,6 +102,13 @@ function RoomForm({c,labels}){
   </form>
 }
 function Setup({c,labels,open}){
+  const [granted,setGranted]=useState(true)
+  useEffect(()=>{
+    const refresh=()=>api.screenAccess().then(setGranted)
+    refresh()
+    window.addEventListener('focus',refresh)
+    return ()=>window.removeEventListener('focus',refresh)
+  },[])
   const {room:r,t}=c
   const styles={brief:t('Коротко и точно','Short & direct','Коротко й точно'),natural:t('Разговорно','Conversational','Розмовно'),detail:t('С объяснением','With reasoning','З поясненням'),custom:t('Свой стиль','Custom','Свій стиль')}
   const toggle=(key,label,Icon)=><label className="toggle"><input id={key} type="checkbox" checked={r[key]} onChange={e=>c.save(r,{[key]:e.target.checked})}/><Icon/>{label}</label>
@@ -120,6 +127,10 @@ function Setup({c,labels,open}){
       {r.capture&&toggle('mic',t('Микрофон','Microphone','Мікрофон'),Mic)}
       {r.capture&&toggle('auto',t('Автоответ','Auto answers','Автовідповідь'),Sparkles)}
     </div>
+    {r.capture&&!granted&&<div className="row">
+      <p>{t('При старте выберите экран или окно. Для запуска в один клик разрешите запись экрана для ECHO в macOS.','Choose a screen or window at startup. For one-click recording, allow screen capture for ECHO in macOS.','На початку виберіть екран або вікно. Для запуску одним натисканням дозвольте запис екрана для ECHO в macOS.')}</p>
+      <button onClick={()=>api.screenSettings().catch(e=>c.fail(e))}>{t('Разрешения macOS','macOS permissions','Дозволи macOS')}</button>
+    </div>}
     <div className="row startrow">
       <p>{r.capture?t('С начала до остановки ECHO записывает экран и звук в MP4 на Mac. Начинайте с согласия участников.','ECHO records the screen and audio to a local MP4 until you stop. Get everyone’s consent before starting.','До зупинки ECHO записує екран і звук у MP4 на Mac. Починайте за згодою учасників.'):t('Текстовый чат без записи экрана и звука.','Text chat without screen or audio capture.','Текстовий чат без запису екрана та звуку.')}</p>
       <span/><button className="primary go" id="go" onClick={()=>c.start()}><Play fill="currentColor"/>{t('Начать','Go','Почати')}</button>

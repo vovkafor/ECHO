@@ -18,7 +18,7 @@ function Overlay({c,brand,notice}){
   },[c.answer])
   const warnings={
     mic:t('Нет доступа к микрофону. Записывается только звук окна или системы.','No microphone access. Only window or system audio is captured.','Немає доступу до мікрофона. Записується лише звук вікна чи системи.'),
-    picker:t('Выберите окно в диалоге macOS. Запишется только это окно.','Choose a window in the macOS picker. Only that window will be captured.','Оберіть вікно в діалозі macOS. Запишеться лише це вікно.'),
+    picker:t('Выберите экран или окно в диалоге macOS.','Choose a screen or window in the macOS picker.','Оберіть екран або вікно в діалозі macOS.'),
     recording:t('Ошибка записи MP4','MP4 recording failed','Помилка запису MP4'),
     capture:t('Запись не началась. Разрешите запись экрана и звука для ECHO в macOS. Доступен чат.','Recording did not start. Allow screen and audio access in macOS. Chat is available.','Запис не почався. Дозвольте запис екрана й звуку в macOS. Чат доступний.'),
     interrupted:t('Запись остановлена системой','Recording stopped by macOS','Запис зупинено системою'),
@@ -38,7 +38,7 @@ function Overlay({c,brand,notice}){
       {brand}
       <small className={c.rec?'recording':''}>{c.starting||c.finishing?'…':(c.rec?'● REC  ':'')+speechTime(c.elapsed)}</small>
       <button onClick={fold} title={t('Свернуть или раскрыть','Collapse or expand','Згорнути або розгорнути')}>{c.folded?<ChevronDown/>:<ChevronUp/>}</button>
-      <button id="end" className="stop" title={stop} aria-label={stop} disabled={disabled} onClick={()=>c.finish()}><Square size={14} fill="currentColor"/></button>
+      <button id="end" className="stop" title={stop} aria-label={stop} disabled={c.finishing} onClick={()=>c.finish()}><Square size={14} fill="currentColor"/></button>
     </header>
     {!c.folded&&<section>
       {notice}

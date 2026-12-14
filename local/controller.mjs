@@ -70,8 +70,8 @@ export class Controller {
       if(e.source==='system' && question(e.text))this.enqueue(e.text)
     }
     if(e.type==='screen'){
-      this.screen=screenExcerpt(e.text,this.screen)
       const q=screenQuestion(e.text,question)
+      this.screen=screenExcerpt(e.text,q&&q!==this.lastScreen?'':this.screen)
       if(q && q!==this.lastScreen){
         this.line('screen',q)
         this.enqueue(q)
@@ -106,15 +106,22 @@ export class Controller {
     this.from=this.turnIndex=0
     this.screen=this.lastScreen=this.signature=this.input=this.answer=this.model=this.pending=this.image=''
     this.lastQuestion='';this.partial={};this.folded=false;this.panel='';this.detail=null
-    this.room.sessions.unshift(this.live)
+    this.rec=false
     this.render()
     try{
       if(this.room.capture){
         this.rec=await api.begin({id:this.live.id,locale:locales[this.room.speech],mic:this.room.mic})
-        this.live.recording=this.rec
+        if(!this.rec){
+          this.live=null
+          this.error=this.t('Запись отменена. Можно начать снова.','Recording cancelled. You can start again.','Запис скасовано. Спробуйте ще раз.')
+          return
+        }
+        this.live.recording=true
       }
+      this.room.sessions.unshift(this.live)
       await this.save()
     }catch(e){
+      this.live=null
       this.warnings.delete('picker');this.warnings.add('capture');this.rec=false;this.fail(e)
     }finally{this.starting=false;this.render();this.drain()}
   }
@@ -129,6 +136,7 @@ export class Controller {
     const {style,kind,custom,language,cv,interviewNotes}=this.room
     const context=[timeline({...this.live,turns:[],lines:this.live.lines.slice(this.from).slice(-50)}),...Object.values(this.partial)].filter(Boolean).join('\n')
     const history=this.live.turns.slice(this.turnIndex)
+    const onScreen=automatic&&input===this.lastScreen
     const image=automatic?null:this.image
     if(!input.trim()&&!context&&!this.screen&&!image&&!history.length){
       this.warnings.add('empty');this.render();return
@@ -139,8 +147,8 @@ export class Controller {
     if(!automatic)this.pending=''
     const at=this.elapsed
     const turn=this.requestAnswer({live:true,kind,action,language,style,custom:style==='custom'?custom:'',
-      cv,interviewNotes,context:context||(!input&&!this.screen&&!image?history.at(-1)?.question:''),
-      screen:this.screen,input,history:history.slice(-2),image})
+      cv,interviewNotes,context:onScreen?'':context||(!input&&!this.screen&&!image?history.at(-1)?.question:''),
+      screen:this.screen,input,history:onScreen?[]:history.slice(-2),image})
     this.inflight=turn
     try{
       const response=await turn
@@ -168,7 +176,11 @@ export class Controller {
     this.render()
   }
   async finish(){
-    if(this.starting||this.finishing||!this.live)return
+    if(this.finishing||!this.live)return
+    if(this.starting){
+      if(this.room.capture)await api.end()
+      return
+    }
     this.finishing=true;this.pending='';this.folded=false
     this.render()
     const item=this.live

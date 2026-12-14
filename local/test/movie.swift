@@ -18,10 +18,10 @@ import ScreenCaptureKit
         window.center()
         window.makeKeyAndOrderFront(nil)
         try await Task.sleep(nanoseconds:750_000_000)
-        emit(["type":"window"])
+        stdoutEvent(["type":"window"])
         let available = try await SCShareableContent.currentProcess
         guard let own=available.windows.first(where:{Int($0.windowID)==window.windowNumber}) else {exit(3)}
-        emit(["type":"selected"])
+        stdoutEvent(["type":"selected"])
         let filter = SCContentFilter(desktopIndependentWindow:own)
         let dir=CommandLine.arguments[1]
         let devices=CommandLine.arguments.contains("--devices")
@@ -37,7 +37,7 @@ import ScreenCaptureKit
         let capture=Task {try await meeting.run(["test",dir+"/test.mp4","en-US",mic ? "mic":"off","0"],testWindow:filter)}
         try await Task.sleep(nanoseconds:2_500_000_000)
         voice.numberOfLoops=1
-        emit(["type":"playing","state":voice.play()])
+        stdoutEvent(["type":"playing","state":voice.play()])
         try await Task.sleep(nanoseconds:3_000_000_000)
         label.stringValue="What is the capital of Italy?"
         try await capture.value
@@ -46,6 +46,6 @@ import ScreenCaptureKit
         let seconds=try await movie.load(.duration).seconds
         let video=try await movie.loadTracks(withMediaType:.video)
         let audio=try await movie.loadTracks(withMediaType:.audio)
-        emit(["type":"movie","duration":seconds,"video":video.count,"audio":audio.count])
+        stdoutEvent(["type":"movie","duration":seconds,"video":video.count,"audio":audio.count])
     }
 }

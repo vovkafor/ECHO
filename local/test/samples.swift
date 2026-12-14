@@ -8,7 +8,7 @@ import Speech
         let permission = await withCheckedContinuation { continuation in
             SFSpeechRecognizer.requestAuthorization {continuation.resume(returning:$0)}
         }
-        guard permission == .authorized else {emit(["type":"warning","code":"speech"]);exit(2)}
+        guard permission == .authorized else {stdoutEvent(["type":"warning","code":"speech"]);exit(2)}
         for (index,locale) in ["en-US","ru-RU"].enumerated() {
             guard let channel = Channel("system",locale) else {continue}
             let file = try AVAudioFile(forReading:URL(fileURLWithPath:CommandLine.arguments[index+1]))

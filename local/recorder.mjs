@@ -1,10 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import {spawn} from 'node:child_process'
-import {createInterface} from 'node:readline'
 import {shell,screen,systemPreferences} from 'electron'
 
-export function recorder(root, send) {
+export function recorder(root,send) {
   const directory=path.join(root,'Recordings')
   let current
   function file(id){
@@ -12,58 +10,83 @@ export function recorder(root, send) {
     return path.join(directory,id+'.mp4')
   }
   async function end(){
-    const session=current
-    if(!session)return false
-    session.stopping=true
-    session.child.stdin.end()
-    const timer=setTimeout(()=>session.child.kill(),12000)
-    try{return await session.done}finally{clearTimeout(timer)}
+    const s=current
+    if(!s)return false
+    if(!s.stopping){
+      s.stopping=true
+      if(s.native)s.native('stop')
+      else s.cancelPermission()
+    }
+    return s.done
   }
-  async function begin({id,locale,mic},win,fixture){
-    if(current || !['en-US','ru-RU','uk-UA'].includes(locale)) throw Error('Recording unavailable')
+  async function begin({id,locale,mic},win,fixture,check){
+    if(current || !['en-US','ru-RU','uk-UA'].includes(locale))throw Error('Recording unavailable')
     const target=file(id)
     if(fs.existsSync(target))throw Error('Duplicate recording')
     fs.mkdirSync(directory,{recursive:true,mode:0o700})
-    if(mic){
-      let timer
-      try {
-        mic=await Promise.race([systemPreferences.askForMediaAccess('microphone'),
-          new Promise(resolve=>{timer=setTimeout(()=>resolve(false),30000)})])
-      } finally {clearTimeout(timer)}
-      if(!mic)send({session:id,type:'warning',code:'mic'})
-    }
-    if(win.isDestroyed()||current)throw Error('Window unavailable')
     const display=screen.getDisplayMatching(win.getBounds())
-    const args=[target,locale,mic?'mic':'off',String(display.id)]
-    if(fixture)args.push(win.getMediaSourceId().split(':')[1])
-    const child=spawn(path.join(__dirname,'meeting'),args,{stdio:['pipe','pipe',fixture?'pipe':'ignore']})
-    child.stdin.on('error',()=>{})
-    const s=current={child,id}
-    if(fixture)child.stderr.on('data',bytes=>{s.detail=bytes.toString().slice(0,420)})
-    return new Promise((resolve,reject)=>{
-      const timeout=setTimeout(()=>{reject(Error('Capture start timeout'));void end()},120000)
-      createInterface({input:child.stdout}).on('line',line=>{
-        let event
-        try{event=JSON.parse(line)}catch{return}
-        if(event.type==='ready'){s.started=true;clearTimeout(timeout);resolve(true)}
-        if(event.type==='finished')s.finalized=true
-        if(event.type==='warning' && event.detail)s.detail=event.detail
-        if(['recording','interrupted'].includes(event.code))s.failed=true
-        send({...event,session:id})
-      })
-      s.done=new Promise(done=>{
-        child.once('error',reject)
-        child.once('close',(code,signal)=>{
-          clearTimeout(timeout)
-          current=null
-          const saved=!s.failed && !!s.finalized && fs.existsSync(target) && fs.statSync(target).size>0
-          if(fs.existsSync(target)) fs.chmodSync(target,0o600)
-          if(s.started&&!s.stopping)send({session:id,type:'interrupted',saved})
-          reject(Error(s.detail||'Screen recording unavailable '+(signal||code)))
-          done(saved)
-        })
-      })
-    })
+    const s={id}
+    s.done=new Promise(resolve=>{s.complete=resolve})
+    current=s
+    try {
+      if(mic){
+        let timer
+        try{
+          mic=await Promise.race([systemPreferences.askForMediaAccess('microphone'),
+            new Promise(resolve=>{
+              s.cancelPermission=()=>resolve(false)
+              timer=setTimeout(s.cancelPermission,30000)
+            })])
+        } finally {clearTimeout(timer)}
+        if(!mic&&!s.stopping)send({session:id,type:'warning',code:'mic'})
+      }
+      if(s.stopping||win.isDestroyed())return false
+      const args=[id,target,locale,mic?'mic':'off',String(display.id)]
+      if(check)args.push('picker-'+check)
+      else if(fixture)args.push(fixture.getMediaSourceId().split(':')[1])
+      const native=require('./recording.node')
+      const status=native(JSON.stringify(args))
+      if(status!=='ok')throw Error(status==='unsupported'?'macOS 15+ required':'Recording unavailable')
+      s.native=native
+      let resolveStart,rejectStart
+      const started=new Promise((resolve,reject)=>{resolveStart=resolve;rejectStart=reject})
+      const timeout=setTimeout(()=>{
+        s.detail='Capture start timeout'
+        void end()
+      },120000)
+      const poll=setInterval(()=>{
+        for(const event of JSON.parse(native('poll'))){
+          if(event.type==='closed'){
+            clearInterval(poll)
+            clearTimeout(timeout)
+            current=null
+            const size=fs.statSync(target,{throwIfNoEntry:false})?.size
+            const saved=!!(s.finalized&&size&&!s.failed)
+            if(size)fs.chmodSync(target,0o600)
+            if(s.started&&!s.stopping)send({session:id,type:'interrupted',saved})
+            if(!s.started){
+              if((s.cancelled||s.stopping)&&!s.detail)resolveStart(false)
+              else rejectStart(Error(s.detail||'Recording could not start'))
+            }
+            s.complete(saved)
+            return
+          }
+          if(event.type==='ready'){
+            s.started=true
+            clearTimeout(timeout)
+            resolveStart(true)
+          }
+          if(event.type==='cancelled')s.cancelled=true
+          if(event.type==='finished')s.finalized=true
+          if(event.type==='warning'&&event.detail)s.detail=event.detail
+          if(['recording','interrupted'].includes(event.code))s.failed=true
+          send({...event,session:id})
+        }
+      },60)
+      return await started
+    } finally {
+      if(!s.native){current=null;s.complete(false)}
+    }
   }
   async function video({id,remove}){
     if(current?.id===id)throw Error('Recording in progress')
