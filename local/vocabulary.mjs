@@ -4,7 +4,7 @@ export function vocabulary(cv='',extra=''){
   const source=[cv,extra].join('\n').slice(0,32000)
   const entries=new Set()
   if(/\b(?:LLMs?|GenAI|AI agents?|generative AI)\b/i.test(source))
-    for(const term of ['GenAI','LLM evaluation','guardrails','observability','RLHF','RAG'])entries.add(term)
+    for(const term of ['GenAI','LLM','LLM evaluation','fine-tuning','retrieval','precision','recall','guardrails','observability','RLHF','RAG'])entries.add(term)
   for(const line of source.split('\n')){
     if(/@|https?:|[0-9]{5,}/i.test(line))continue
     if(/^[A-Z][\w+-]+(?: [A-Z][\w+-]+){1,4}$/.test(line.trim()))entries.add(line.trim())
@@ -14,7 +14,12 @@ export function vocabulary(cv='',extra=''){
 }
 
 export function normalizeSpeech(text,terms=[]){
+  for(const acronym of ['LLM','SQL','API','RLHF']){
+    if(terms.includes(acronym))text=text.replace(new RegExp('\\b'+[...acronym].join('[. ]+')+'\\b','gi'),acronym)
+  }
   if(terms.includes('GenAI')){
+    if(/\b(?:retrieval|training|model|LLM|RAG)\b/i.test(text))text=text.replace(/\bfine chewing\b/gi,'fine-tuning')
+    if(/\b(?:evaluat\w*|prompts?|language models?)\b/i.test(text))text=text.replace(/\bLMM\b/g,'LLM')
     text=text.replace(/\bRLHFN(?=\?\s*why\b)/gi,'RLHF')
     text=text.replace(/^what['’]s describe a /i,'Describe a ')
     if(/automation workflow/i.test(text))text=text.replace(/air handling/i,'error handling').replace(/monitoring and bugging/i,'monitoring and debugging')

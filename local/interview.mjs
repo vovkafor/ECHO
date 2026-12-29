@@ -1,7 +1,7 @@
 // A past achievement is evidence only when it comes from the profile. Never
 // promote an earlier suggestion, transcript or slide to a candidate fact.
-const personal=/\b(?:you (?:had to|didn['’]?t|can['’]?t|cannot|haven['’]?t|want to)|attracted you|for you(?=\?$)|your(?:self)?|did you|have you|were you|(?:problem|challenge|issue) (?:that )?you (?:solve|solved|faced|handled)|you (?:used|built|worked|led|managed|developed|created|tested|designed|delivered|automated)|experience|background|resume|cv|previous job|my (?:work|projects?|experience)|did I|drop in|how much|how many (?:people|engineers|developers|reports)|reported (?:directly )?to you)\b/i
-const hypothetical=/\b(?:would you|would your|would I|suppose|imagine|hypothetical)\b/i
+const personal=/\b(?:tell (?:me|us) about (?:an? |the )?(?:time|project|challenge|.{0,70}\b(?:optimized|built|implemented|automated|designed|developed|solved|tested))|a time (?:when )?you|you (?:had to|didn['’]?t|can['’]?t|cannot|haven['’]?t|want to)|attracted you|for you(?=\?$)|your(?:self)?|did you|have you|were you|(?:problem|challenge|issue) (?:that )?you (?:solve|solved|faced|handled)|you (?:used|built|worked|led|managed|developed|created|tested|designed|delivered|automated)|experience|background|resume|cv|previous job|my (?:work|projects?|experience)|did I|drop in|how much|how many (?:people|engineers|developers|reports)|reported (?:directly )?to you)\b/i
+const hypothetical=/\b(?:would you|you would|would your|would I|suppose|imagine|hypothetical)\b/i
 const follow=/\b(?:that|this|there|it|those|then|what about|how much|what percent|and how)\b/i
 const overview=/\b(?:yourself|background|introduce|summarize your experience|walk me through your (?:resume|cv))\b/i
 const metric=/\b(?:percent(?:age)?|how (?:many|much|long)|exact (?:number|figure)|team size|how big)\b/i
@@ -100,6 +100,7 @@ export function evidenceTask({input,cv,interviewNotes,history=[],style='brief',c
     /\b(?:didn.t|did not)\b/i.test(input)?'I wouldn’t assume that. Could you give me a little more context?':
     /\bwhen did you last\b/i.test(input)?'I can’t give you an exact date.':
     /^anywhere\b/i.test(input)?'No specific place comes to mind.':
+    /^tell (?:me|us) about /i.test(input)?'Could you clarify which project or example you mean?':
     example?'I can walk you through how I’d approach that, if that helps.':
     /\b(?:didn['’]?t|can['’]?t|cannot|for you\?$)/i.test(input)?'Could you clarify which part of my background you mean?':
     people?'I don’t have an exact headcount to give you.':

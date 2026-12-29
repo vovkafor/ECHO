@@ -158,3 +158,31 @@ test('interview notes keep every interviewer question and leave noisy mic readin
   assert.doesNotMatch(notes,/Unreliable/)
   assert.equal(lines.length,15)
 })
+
+test('technical previews format complete words and CV answers remain private until verified',()=>{
+  const job=task('How would you handle an order retry?')
+  assert.equal(job.preview('Us'),'')
+  assert.equal(job.preview('Use a ke'),'I’d use a')
+  assert.equal(task('Tell me about your experience').preview,undefined)
+})
+test('recognition tolerates split acronyms and personal prompts without punctuation',()=>{
+  const terms=vocabulary('AI agents, LLM evaluation, Python and SQL')
+  assert.equal(normalizeSpeech('How do you evaluate an LMM without labels',terms),'How do you evaluate an LLM without labels')
+  assert.equal(normalizeSpeech('Explain the L M M in finance',[]),'Explain the L M M in finance')
+  assert.equal(normalizeSpeech('Explain S Q L and L L M',terms),'Explain SQL and LLM')
+  assert.ok(task('Tell me about a time you optimized a process').schema)
+})
+
+test('imperfect dictation still routes past work to evidence and keeps technical distinctions',()=>{
+  assert.ok(task('Tell me about a process optimized with Python').schema)
+  assert.ok(task('Tell me about a project where you wrote code').schema)
+  assert.match(task('Could you explain how you would handle a time out in a payment workflow?').messages.at(-1).content,/idempotency key/)
+  assert.doesNotMatch(task('What is the difference between precision and recall?').messages.at(-1).content,/top K/)
+  assert.match(task('How do you evaluate an LLM without label data?').messages.at(-1).content,/human review/)
+})
+
+test('technical speech corrections need matching subject context',()=>{
+  const terms=vocabulary('LLM evaluation')
+  assert.equal(normalizeSpeech('Use retrieval or fine chewing?',terms),'Use retrieval or fine-tuning?')
+  assert.equal(normalizeSpeech('Is fine chewing important?',terms),'Is fine chewing important?')
+})

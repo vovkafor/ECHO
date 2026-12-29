@@ -96,6 +96,7 @@ export class Controller {
   event(e){
     if(!this.extending && e.requestId && this.request===e.requestId && this.live && !this.finishing){
       if(e.start){this.model=e.start;this.answer=''}
+      if(e.preview)this.answer=e.preview
       if(e.delta)this.answer+=e.delta
       this.render()
     }
@@ -161,7 +162,7 @@ export class Controller {
     this.pendingSpeech=spoken
     this.pending=text
     clearTimeout(this.timer)
-    this.timer=setTimeout(()=>this.drain(),350)
+    this.timer=setTimeout(()=>this.drain(),spoken?90:350)
   }
   drain(){
     if(!this.pending||this.request||!this.live||this.finishing||this.starting)return

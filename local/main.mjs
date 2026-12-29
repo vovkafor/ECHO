@@ -80,6 +80,7 @@ const handlers = {
     const check=app.commandLine.getSwitchValue('echo-test-window-id')
     if(app.commandLine.hasSwitch('echo-test-window-id')&&(!/^\d+$/.test(check)||!app.commandLine.hasSwitch('user-data-dir')))
       throw Error('Invalid test window')
+    void warm(settings().config).catch(()=>{})
     return meeting.begin(data,win,fixture,check)
   },
   end:meeting.end,video:meeting.video,
@@ -121,10 +122,15 @@ const handlers = {
     if(computed)return {text:computed,source:"ECHO",private:true,failures:[]}
     const request = data.live ? liveTask(data) : task(data,mode)
     if(data.live && data.context && !request.format)request.format=text=>restoreDeadlines(text,data.context)
+    let draft=''
     active = new AbortController()
     try {
       return await answer({...request,config,progress:event=>{
-        if(!request.buffered||!event.delta)send({...event,requestId:data.requestId})
+        if(event.start)draft=''
+        if(request.preview&&event.delta){
+          draft+=event.delta
+          if(/\s/.test(event.delta))send({preview:request.preview(draft),requestId:data.requestId})
+        }else if(!request.buffered||!event.delta)send({...event,requestId:data.requestId})
       },signal:active.signal,
         keyFor:name=> keys[name] ? decrypt(keys[name]) : process.env[providers[name][1]]})
     } finally { active = null }

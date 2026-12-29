@@ -79,6 +79,9 @@ export function liveTask({kind='interview', action='reply', language='en', style
     return {messages:[{role:'system',content:'Ask the hiring manager one concise, specific question about priorities in the first few months. Return only that question in '+(names[language]||'English')+'.'},{role:'user',content:input}],
       localOnly:true,spoken:true,budget:90,buffered:true,format:text=>text.match(/[^?？\n]+[?？]/)?.[0].trim()||text}
   }
+  const options={kind,action,language,style,custom,cv,interviewNotes,input,history,image}
+  const intent=!image&&visualCue(input)?undefined:interviewQuery(options)
+  if(intent==='personal')return evidenceTask(options)
   const code=action==='code'||action==='reply'&&codeCue(input)&&!/(?:как вы находите ошибки|your experience|did you|have you|error code|status code|access code|postal code)/i.test(input)
   if(code){
     const previousCode=!image&&/you (?:just )?wrote|previous (?:code|solution)|your (?:code|solution)|предыдущ|твой код|попередн/i.test(input)?history.at(-1)?.text:''
@@ -94,9 +97,6 @@ export function liveTask({kind='interview', action='reply', language='en', style
   const draft=kind==='work'&&action==='workDraft'
   const translate=kind==='study'&&/translate|how do you say|перевед|переклад/i.test(input)
   const notes=action==='notes'
-  const options={kind,action,language,style,custom,cv,interviewNotes,input,history,image}
-  const intent=!image&&visualCue(input)?undefined:interviewQuery(options)
-  if(intent==='personal')return evidenceTask(options)
   const lang=language==='uk'?'Ukrainian (українською, без російських слів)':names[language]||'English'
   // For general engineering questions the CV can bias a definition toward a past job.
   const lastTurn=history.at(-1)
@@ -109,7 +109,7 @@ export function liveTask({kind='interview', action='reply', language='en', style
     history=[]
     screen=''
   }
-  const generic = /^(?:what (?:is|are|distinguishes|does (?:a |an |the |http))|explain |when (?:is|does)|how (?:is|does|would you|do (?!you))|why (?:is|avoid)|a (?:client|test) |что такое |в ч[её]м разница|как (?:найти|вычислить|бы вы |вы проверяете качество ответов)|що таке )/iu.test(input.trim())
+  const generic = /^(?:what (?:is|are|distinguishes|does (?:a |an |the |http))|explain |when (?:is|does)|how (?:is|does|would you|do (?!you)|do you (?:evaluate|validate|test|measure|ensure|check|handle|debug))|why (?:is|avoid)|a (?:client|test) |что такое |в ч[её]м разница|как (?:найти|вычислить|бы вы |вы проверяете качество ответов)|що таке )/iu.test(input.trim())
   const personal = /\b(?:your|did you|experience|background|resume|cv|you used|you built)\b|ваш|опыт|досвід/iu.test(input)
   const technical = intent==='technical'||(kind==='interview' && !notes && !personal &&
     (generic||/^(?:write|solve|implement|calculate|compare)\b/i.test(input)))
@@ -174,12 +174,13 @@ export function liveTask({kind='interview', action='reply', language='en', style
       /observability/i.test(input)?'Explain how tracing model and tool calls helps locate a failure.':''
     ]:[],
     ...technical?[
-    /precision|recall/i.test(input)&&/recall|retriev/i.test(input)?'For retrieval at K the numerator is relevant items in the top K. Divide by K for precision, by all relevant items in the collection for recall. State both denominators explicitly if comparing.':'',
+    /(?:without|no|lack of) (?:any )?label|unlabel/i.test(input)&&/LLM|model|retriev/i.test(input)?'Use a small representative sample for human review with a rubric. State what automatic checks can measure and what needs labels.':'',
+    /precision|recall/i.test(input)&&/recall|retriev/i.test(input)?/retriev|top[ -]|@|at (?:k|five|ten|\d+)/i.test(input)?'For retrieval at K the numerator is relevant items in the top K. Divide by K for precision, by all relevant items in the collection for recall. State both denominators explicitly if comparing.':'Define precision as the fraction of predicted positives that are correct. Recall is the fraction of actual positives found. Give both denominators.':'',
     /leakage/i.test(input)?'Consider grouping related examples before splitting, removing duplicates and fitting preprocessing only on training data.':'',
     /latency/i.test(input)?'Mention tail percentiles against a baseline and how to isolate the slow stage.':'',
     /^(?:write|implement).*(?:function|code)/i.test(input)?'Give a small working implementation in the requested language or Python by default. Code only, no markdown.':'',
     scenario?"I'm the candidate. Start with I'd. Describe the mechanism and expected result in two short sentences.":'',
-    /retri|retry|charged|twice|timeout/i.test(input+' '+screen)&&/payment|charge|order|transaction|write|update|side effect/i.test(input+' '+screen)
+    /retri|retry|charged|twice|time[ -]?out/i.test(input+' '+screen)&&/payment|charge|order|transaction|write|update|side effect/i.test(input+' '+screen)
       ?'For safe retries, explicitly mention reusing the SAME idempotency key on every retry and returning the original result for that key at the service that performs the operation.':'',
     /\b(?:AI|model|assistant|LLM)\b/i.test(input)&&/test|evaluat|validat/i.test(input)&&/facts?|hallucinat|truth|invent|accurac/i.test(input)
       ?'Cover BOTH checks in your answer. Compare factual claims with trusted reference answers. Withhold a key detail and require the model to admit uncertainty.':'',
@@ -190,7 +191,7 @@ export function liveTask({kind='interview', action='reply', language='en', style
   const last=guidance?body+'\n'+guidance:body
   return {messages:[{role:'system',content:sys},...previous,{role:'user',content:last}],image,localOnly:true,spoken:true,budget:draft||notes||image?1500:style==='brief'?180:450,
     ...(draft&&{format:text=>checkedDraft(text,context),buffered:true}),
-    ...(scenario&&{format:asSpoken,buffered:true})}
+    ...(scenario&&{format:asSpoken,buffered:true,preview:text=>asSpoken(text.replace(/\S*$/,'').trimEnd())})}
 }
 
 // An imperative from a small model sounds like coaching. Convert common
