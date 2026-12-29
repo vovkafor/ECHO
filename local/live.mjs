@@ -163,12 +163,14 @@ export function liveTask({kind='interview', action='reply', language='en', style
       /над[её]жност.*систем/i.test(input)?'Начни дословно «Я бы». Предложи отключить базу данных под тестовой нагрузкой, затем проверить восстановление и отсутствие потерянных запросов. Только условное наклонение, от первого лица.':'',
       /точност.*полнот|полнот.*точност/i.test(input)?'Для precision и recall назови долю верно найденных среди всех найденных и среди всех релевантных соответственно.':'',
       example?'Продолжи последний ответ без смены темы. Назови конкретные входные данные и ожидаемый результат. Без процентов и метрик. Скажи, что именно проверил бы и какой результат ожидаешь. Не описывай прошлый опыт.':'',
-      /качество ответов модели|LLM evaluation|(?:LLM|language model).*(?:accurate|consistent)/i.test(input)?'Use a task-specific reference set and check output schema and factual correctness. No generic benchmark.':'',
+      /качество ответов модели|LLM evaluation|(?:LLM|language model).*(?:accurate|consistent)/i.test(input)?'Use hypothetical first person. Compare each step with expected outputs on a fixed test set and rerun inputs to catch variation. Do not imply using a particular tool in past work.':'',
       /metrics.*(?:LLM|language model)/i.test(input)?'Cover task success on a held-out set, factual errors, latency and cost per successful request.':'',
-      /splitting a document/i.test(input)?'Explain carrying shared metadata into each chunk. Give one short example with units.':'',
+      /splitting a document/i.test(input)?'Retrieve relevant chunks together with their parent section or a short report summary. Give one example of context that would be lost, such as a unit or reporting period.':'',
       /guardrails?\b/i.test(input)?'Explain when to validate before execution. Show a concrete permission check before a tool call and what happens if it fails.':'',
-      /RLHF/i.test(input)?'In two sentences explain how ranking responses trains a reward model and how it guides the policy.':'',
-      /AI agent/i.test(input)?'Explain when choosing the next tool dynamically helps versus a fixed workflow.':'',
+      /RLHF/i.test(input)?'Expand RLHF as reinforcement learning from human feedback. Explain how ranking responses trains a reward model that guides the policy toward human preferences.':'',
+      /AI agent/i.test(input)?'Define a software agent in one clause. Show how a support agent looks up an order and decides whether to escalate based on the status. Keep the example hypothetical and in third person.':'',
+      /workflow|automation/i.test(input)&&/scalab|reliab|error handling|debugging/i.test(input)?'First cover queue workers and bounded retries for transient errors. Then mention both failure alerts and a trace ID for debugging. Use two short spoken sentences.':'',
+      /real.world|practical example/i.test(input)?'Use one concrete example. For a comparison apply both options to the same task and explain the difference.':'',
       /observability/i.test(input)?'Explain how tracing model and tool calls helps locate a failure.':''
     ]:[],
     ...technical?[

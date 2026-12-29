@@ -162,3 +162,8 @@
   .echo *,.echo *::before{transition:none!important;animation:none!important}
   .echo button:active:not(:disabled){transform:none}
 }
+
+.echo .choices:has(#karaoke){grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1050px){.echo .choices:has(#karaoke){grid-template-columns:repeat(2,minmax(0,1fr))}}
+.float #karaoke{padding:3px 8px;font-size:12px;white-space:nowrap}
+.float #karaoke[aria-pressed=true]{color:var(--tint);background:#81e7d51a}

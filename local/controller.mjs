@@ -6,10 +6,28 @@ import {vocabulary,normalizeSpeech} from './vocabulary.mjs'
 const words=text=>text.toLowerCase().split(/\s+/).map(w=>w.replace(/[^\p{L}\p{N}]/gu,''))
 export function progress(answer,speech,read){
   const target=words(answer), heard=words(speech)
-  for(let end=Math.min(read+12,target.length);end>read;end--){
-    const size=Math.min(3,end,heard.length)
-    if(size<2&&!(end===read+1&&target[end-1].length>=5))continue
-    if(heard.slice(-size).every((w,i)=>w&&w===target[end-size+i]))return end
+  // The final transcript can arrive as one long batch with a noisy tail.
+  // Advance in short steps anchored by consecutive words or three matches in five.
+  let cursor=read
+  for(let i=2;i<heard.length;i++){
+    const last=heard[i]
+    if(!last)continue
+    for(let j=Math.max(2,cursor);j<Math.min(cursor+12,target.length);j++){
+      if(target[j]!==last)continue
+      const exact=heard[i-1]===target[j-1]&&heard[i-2]===target[j-2]
+      if(!exact){
+        if(last.length<4||i<4||j<4)continue
+        const hits=heard.slice(i-4,i).filter((w,k)=>w&&w===target[j-4+k])
+        if(hits.length<2||!hits.some(w=>w!==last&&w.length>=4))continue
+      }
+      cursor=j+1
+      break
+    }
+  }
+  if(cursor>read||heard.length>2)return cursor
+  if(heard.length===1)return heard[0].length>=5&&heard[0]===target[read]?read+1:read
+  for(let j=Math.max(1,read);j<Math.min(read+12,target.length);j++){
+    if(heard[0]&&heard[1]&&heard[0]===target[j-1]&&heard[1]===target[j])return j+1
   }
   return read
 }
@@ -31,6 +49,7 @@ export class Controller {
     this.render()
   }
   get room(){return this.data.rooms.find(r=>r.id===this.data.selected)}
+  get karaoke(){return this.room.mic && this.room.karaoke!==false}
   get elapsed(){return Math.floor((Date.now()-this.live.started)/1000)}
   fail(error){
     this.error=error.message.replace(/^Error invoking remote method .*?: Error: /,'')
@@ -89,7 +108,7 @@ export class Controller {
       this.live.recording=e.saved
       this.rec=false
     }
-    if(e.source==='mic'&&this.answer&&['reading','partial','line'].includes(e.type)){
+    if(this.karaoke&&e.source==='mic'&&this.answer&&['reading','partial','line'].includes(e.type)){
       this.read=progress(this.answer,e.text,this.read)
     }
     if(e.type==='partial')this.partial[e.source]=e.text

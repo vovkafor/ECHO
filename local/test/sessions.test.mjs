@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 const api={subscribe:()=>()=>{},load:async()=>({session:{}}),store:async()=>{}}
 globalThis.window={assistant:api}
-const {Controller}=await import('../controller.mjs')
+const {Controller,progress}=await import('../controller.mjs')
 const session=async()=>{
   const c=new Controller(()=>{})
   c.t=(_,en)=>en
@@ -67,4 +67,35 @@ test('stop waits for the final transcript and handles failure to finalize MP4',a
   assert.match(c.error,/MP4/)
   assert.match(notesInput,/deadline is Friday/)
   assert.equal(c.detail.notes,'Due Friday')
+})
+
+test('karaoke follows mic speech only when enabled and keeps microphone transcription',async()=>{
+  const c=await session()
+  api.begin=async()=>true
+  await c.start()
+  c.answer='I use automated tests every day'
+  const voice={session:c.live.id,source:'mic',type:'reading',text:'I use automated tests'}
+  c.event(voice)
+  assert.equal(c.read,4)
+  await c.save(c.room,{karaoke:false})
+  c.event({...voice,type:'line',text:'tests every day'})
+  assert.equal(c.read,4)
+  assert.equal(c.live.lines.at(-1).text,'tests every day')
+  await c.save(c.room,{karaoke:true})
+  c.event({...voice,text:'tests every day'})
+  assert.equal(c.read,6)
+})
+
+test('reading resynchronizes after a misheard word without skipping on filler',()=>{
+  const text="I'd design workflows with modular steps and async processing to handle scale."
+  assert.equal(progress(text,'and design processing to tackle scale',7),12)
+  assert.equal(progress(text,'and other people to handle things',7),7)
+  assert.equal(progress(text,'with modular steps',7),7)
+})
+
+test('long speech updates catch up after noisy or clipped previews',()=>{
+  const text='I would compare the expected results across several samples and then review errors with the team'
+  assert.equal(progress(text,text+' um',0),16)
+  assert.equal(progress(text,'across several samples and other',0),10)
+  assert.equal(progress(text,'the team',0),0)
 })

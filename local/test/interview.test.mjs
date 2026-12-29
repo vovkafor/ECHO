@@ -143,3 +143,18 @@ test('spoken prompt challenge uses CV grounding even with a clipped past tense',
  assert.ok(task.schema)
  assert.match(normalizeSpeech('Automation workflow with air handling monitoring and bugging?',terms),/error handling monitoring and debugging/)
 })
+
+test('workflow questions cover failure recovery and diagnosis',()=>{
+  const prompt=task('How would you design a scalable automation workflow with error handling, monitoring and debugging?').messages.at(-1).content
+  assert.match(prompt,/retries/)
+  assert.match(prompt,/trace ID/)
+})
+
+test('interview notes keep every interviewer question and leave noisy mic readings in transcript',()=>{
+  const lines=Array.from({length:14},(_,at)=>({at,source:'system',text:'How would you test service '+at+'?'}))
+  lines.push({at:16,source:'mic',text:'Unreliable transcription of a suggested answer'})
+  const notes=interviewNotes({lines,turns:[]},'en')
+  assert.equal(notes.match(/test service/g).length,14)
+  assert.doesNotMatch(notes,/Unreliable/)
+  assert.equal(lines.length,15)
+})

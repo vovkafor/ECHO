@@ -37,7 +37,10 @@ export function interviewNotes(item,language){
     const value=clean(text)
     buckets[i].push('- '+speechTime(row.at)+' · '+(value.length>380?value.slice(0,377)+'…':value))
   }
+  // Keep the raw mic transcript available without treating a rehearsal as a decision.
+  const hasInterviewer=item.lines.some(row=>row.source==='system'&&spokenCue(row.text))
   for(const row of item.lines){
+    if(hasInterviewer&&row.source==='mic')continue
     const s=row.text.trim()
     if(!s)continue
     if(row.source==='screen'||row.visual){add(3,row,[row.visual,s].filter(Boolean).join(' — '));continue}
@@ -53,7 +56,7 @@ export function interviewNotes(item,language){
   }
   return buckets.map((rows,i)=>{
     if(!rows.length)return ''
-    const cap=[20,12,8,8,12][i]
+    const cap=[20,12,8,8,Infinity][i]
     const picks=rows.length<=cap?rows:Array.from({length:cap},(_,n)=>rows[Math.round(n*(rows.length-1)/(cap-1))])
     return '### '+groups[i]+'\n'+picks.join('\n')
   }).filter(Boolean).join('\n\n')

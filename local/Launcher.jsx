@@ -133,10 +133,11 @@ function Setup({c,labels,open}){
   const styles={brief:t('Коротко и точно','Short & direct','Коротко й точно'),natural:t('Разговорно','Conversational','Розмовно'),detail:t('С объяснением','With reasoning','З поясненням'),custom:t('Свой стиль','Custom','Свій стиль')}
   const help={
     capture:t('Записывать экран и системный звук в MP4','Record screen and system audio to an MP4','Записувати екран і системний звук у MP4'),
-    mic:t('Слышать ваш голос и подсвечивать прочитанные слова','Follow your voice and highlight words as you read','Чути ваш голос і підсвічувати прочитані слова'),
+    mic:t('Распознавать вашу речь','Transcribe your voice','Розпізнавати ваше мовлення'),
+    karaoke:t('Подсвечивать слова при чтении вслух','Highlight words as you read aloud','Підсвічувати слова під час читання вголос'),
     auto:t('Отвечать на вопросы без нажатия кнопки','Suggest answers as questions come in','Відповідати на запитання автоматично')
   }
-  const toggle=(key,label,Icon)=><label className="toggle" aria-description={help[key]}><Icon/>{label}<input role="switch" aria-description={help[key]} id={key} type="checkbox" checked={r[key]} onChange={e=>c.save(r,{[key]:e.target.checked})}/></label>
+  const toggle=(key,label,Icon)=><label className="toggle" aria-description={help[key]}><Icon/>{label}<input role="switch" aria-description={help[key]} id={key} type="checkbox" checked={key==="karaoke"?c.karaoke:r[key]} onChange={e=>c.save(r,{[key]:e.target.checked})}/></label>
   return <section className="setup stack">
     <div className="row room-heading"><h1>{r.title||labels[r.kind]}</h1><button aria-label={t('Переименовать','Rename','Перейменувати')} onClick={()=>open('edit')}><PenLine/></button>
       <span/>{r.kind==='interview'&&<button id="documents" aria-description={t('Открыть резюме, факты и требования вакансии','Open résumé, verified facts and job requirements','Відкрити резюме, факти й вимоги вакансії')} onClick={()=>open('docs')}><FileText/>{r.cv&&<Check/>}{t('CV и вакансия','CV & job','CV і вакансія')}</button>}
@@ -152,6 +153,7 @@ function Setup({c,labels,open}){
       {toggle('capture',t('Экран и звук','Screen & audio','Екран і звук'),Monitor)}
       {r.capture&&toggle('mic',t('Микрофон','Microphone','Мікрофон'),Mic)}
       {r.capture&&toggle('auto',t('Автоответ','Auto answers','Автовідповідь'),Sparkles)}
+      {r.capture&&r.mic&&toggle('karaoke',t('Караоке','Karaoke','Караоке'),MessagesSquare)}
     </div>
     {r.capture&&!granted&&<div className="row permission">
       <p>{t('Для запуска без выбора экрана разрешите ECHO запись экрана в macOS.','Allow screen capture in macOS to start without choosing a screen.','На початку виберіть екран або вікно. Для запуску одним натисканням дозвольте запис екрана для ECHO в macOS.')}</p>

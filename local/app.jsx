@@ -61,8 +61,8 @@ function Overlay({c,brand,notice}){
   useLayoutEffect(()=>{
     const current=output.current?.querySelector('[aria-current]')
     if(current)current.scrollIntoView({block:'nearest'})
-    else if(output.current&&c.read)output.current.scrollTop=output.current.scrollHeight
-  },[c.read,c.answer,c.folded])
+    else if(output.current&&c.karaoke&&c.read)output.current.scrollTop=output.current.scrollHeight
+  },[c.read,c.answer,c.folded,c.karaoke])
   const warnings={
     mic:t('Нет доступа к микрофону. Записывается только звук окна или системы.','No microphone access. Only window or system audio is captured.','Немає доступу до мікрофона. Записується лише звук вікна чи системи.'),
     picker:t('Выберите экран или окно в диалоге macOS.','Choose a screen or window in the macOS picker.','Оберіть екран або вікно в діалозі macOS.'),
@@ -93,14 +93,14 @@ function Overlay({c,brand,notice}){
     {!c.folded&&<section>
       {notice}
       {[...c.warnings].map(key=><p className="warning" key={key}>{warnings[key]||key}</p>)}
-      <div className="row live-meta"><AudioLines/>{c.rec?t('Запись','Recording','Запис'):t('Чат','Chat','Чат')}<span/>{c.model&&<small className="model">{c.model}</small>}</div>
+      <div className="row live-meta"><AudioLines/>{c.rec?t('Запись','Recording','Запис'):t('Чат','Chat','Чат')}{c.rec&&c.room.mic&&<button id="karaoke" aria-pressed={c.karaoke} aria-description={t('Подсвечивать слова, которые вы читаете вслух','Highlight words as you read aloud','Підсвічувати слова, які ви читаєте вголос')} onClick={()=>c.save(c.room,{karaoke:!c.karaoke})}>{t('Караоке','Karaoke','Караоке')} {c.karaoke?'✓':'–'}</button>}<span/>{c.model&&<small className="model">{c.model}</small>}</div>
       {c.live.turns.length-c.turnIndex>1&&<div className="row history">
         <button disabled={disabled||!!c.request||c.cursor<=c.turnIndex} aria-label={back} aria-description={t('Вернуться к предыдущему ответу','Return to the previous answer','Повернутися до попередньої відповіді')} onClick={()=>c.move(-1)}><ChevronLeft/></button>
         <small>{c.cursor-c.turnIndex+1} / {c.live.turns.length-c.turnIndex}</small>
         <button disabled={disabled||!!c.request||c.cursor>=c.live.turns.length-1} aria-label={forward} aria-description={t('Перейти к следующему ответу','Go to the next answer','Перейти до наступної відповіді')} onClick={()=>c.move(1)}><ChevronRight/></button>
       </div>}
       {latest&&<p className="subtitle" title={latest}>{latest}</p>}
-      {(c.answer||c.request)&&<div className={'spoken'+(codeCue(c.lastQuestion||'')?' code':'')} ref={output} aria-live="polite">{!c.answer?'…':!c.rec||!c.room.mic?c.answer:c.answer.split(/(\s+)/).map((part,i)=>
+      {(c.answer||c.request)&&<div className={'spoken'+(codeCue(c.lastQuestion||'')?' code':'')} ref={output} aria-live="polite">{!c.answer?'…':!c.rec||!c.karaoke?c.answer:c.answer.split(/(\s+)/).map((part,i)=>
         i%2?part:<span key={i} className={i/2<c.read?'read':''} aria-current={i/2===c.read?'step':undefined}>{part}</span>)}</div>}
       <div className="actions row">
         <button className="primary" disabled={!!c.request||disabled} id="reply" aria-description={t('Ответить на введённый или последний услышанный вопрос','Answer the typed or last spoken question','Відповісти на введене або останнє почуте запитання')} onClick={()=>c.ask()}><MessageCircleQuestion/>{t('Ответить','Answer','Відповісти')}</button>
