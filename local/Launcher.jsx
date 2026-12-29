@@ -1,5 +1,5 @@
-import React,{useState,useEffect} from 'react'
-import {Plus,Settings2,Check,Play,Trash2,FileText,ChevronRight,X,PenLine,BriefcaseBusiness,GraduationCap,MessagesSquare,Monitor,Mic,Sparkles,Video} from 'lucide-react'
+import React,{useState,useEffect,useRef} from 'react'
+import {Plus,Settings2,Check,Play,Trash2,FileText,ChevronRight,X,PenLine,BriefcaseBusiness,GraduationCap,MessagesSquare,Monitor,Mic,Sparkles,Video,ChevronDown,Clock3} from 'lucide-react'
 import {languages,speechTime} from './rooms.mjs'
 import Markdown from 'react-markdown'
 import gfm from 'remark-gfm'
@@ -21,9 +21,9 @@ function EchoWave() {
     <defs>
       <linearGradient id="trace" x1="0" x2="1" y1="0" y2="0">
         <stop stopColor="#7994cc" stopOpacity="0"/>
-        <stop offset=".26" stopColor="#7fa8ec"/>
-        <stop offset=".52" stopColor="#c1d5ff"/>
-        <stop offset=".77" stopColor="#9995ed"/>
+        <stop offset=".26" stopColor="#6dcec7"/>
+        <stop offset=".52" stopColor="#b3ffee"/>
+        <stop offset=".77" stopColor="#809cea"/>
         <stop offset="1" stopColor="#938aed" stopOpacity="0"/>
       </linearGradient>
     </defs>
@@ -42,7 +42,7 @@ function EchoWave() {
 
 const api=window.assistant
 const icons={interview:MessagesSquare,study:GraduationCap,work:BriefcaseBusiness}
-const Select=({value,options,onChange,label,id})=><label>{label}<select aria-label={label} id={id} value={value} onChange={e=>onChange(e.target.value)}>{Object.entries(options).map(([v,name])=><option key={v} value={v}>{name}</option>)}</select></label>
+const Select=({value,options,onChange,label,id,name})=><label>{label}<span className="select-box"><select aria-label={name||label} id={id} value={value} onChange={e=>onChange(e.target.value)}>{Object.entries(options).map(([v,name])=><option key={v} value={v}>{name}</option>)}</select><ChevronDown/></span></label>
 function Settings({c}){
   const t=c.t
   const [draft,set]=useState(c.info.config)
@@ -131,10 +131,15 @@ function Setup({c,labels,open}){
   const {room:r,t}=c
   const prior=r.kind==='work'&&r.sessions.find(s=>s.notes||s.result)
   const styles={brief:t('Коротко и точно','Short & direct','Коротко й точно'),natural:t('Разговорно','Conversational','Розмовно'),detail:t('С объяснением','With reasoning','З поясненням'),custom:t('Свой стиль','Custom','Свій стиль')}
-  const toggle=(key,label,Icon)=><label className="toggle"><input id={key} type="checkbox" checked={r[key]} onChange={e=>c.save(r,{[key]:e.target.checked})}/><Icon/>{label}</label>
+  const help={
+    capture:t('Записывать экран и системный звук в MP4','Record screen and system audio to an MP4','Записувати екран і системний звук у MP4'),
+    mic:t('Слышать ваш голос и подсвечивать прочитанные слова','Follow your voice and highlight words as you read','Чути ваш голос і підсвічувати прочитані слова'),
+    auto:t('Отвечать на вопросы без нажатия кнопки','Suggest answers as questions come in','Відповідати на запитання автоматично')
+  }
+  const toggle=(key,label,Icon)=><label className="toggle" aria-description={help[key]}><Icon/>{label}<input role="switch" aria-description={help[key]} id={key} type="checkbox" checked={r[key]} onChange={e=>c.save(r,{[key]:e.target.checked})}/></label>
   return <section className="setup stack">
-    <div className="row"><h1>{r.title||labels[r.kind]}</h1><button title={t('Переименовать','Rename','Перейменувати')} onClick={()=>open('edit')}><PenLine/></button>
-      <span/>{r.kind==='interview'&&<button id="documents" onClick={()=>open('docs')}><FileText/>{r.cv?'CV ✓':'+ CV'}</button>}
+    <div className="row room-heading"><h1>{r.title||labels[r.kind]}</h1><button aria-label={t('Переименовать','Rename','Перейменувати')} onClick={()=>open('edit')}><PenLine/></button>
+      <span/>{r.kind==='interview'&&<button id="documents" aria-description={t('Открыть резюме, факты и требования вакансии','Open résumé, verified facts and job requirements','Відкрити резюме, факти й вимоги вакансії')} onClick={()=>open('docs')}><FileText/>{r.cv&&<Check/>}{t('CV и вакансия','CV & job','CV і вакансія')}</button>}
     </div>
     <div className="fields">
       <Select id="style" label={t('Стиль ответа','Answer style','Стиль відповіді')} value={r.style} options={styles} onChange={style=>c.save(r,{style})}/>
@@ -148,13 +153,13 @@ function Setup({c,labels,open}){
       {r.capture&&toggle('mic',t('Микрофон','Microphone','Мікрофон'),Mic)}
       {r.capture&&toggle('auto',t('Автоответ','Auto answers','Автовідповідь'),Sparkles)}
     </div>
-    {r.capture&&!granted&&<div className="row">
-      <p>{t('При старте выберите экран или окно. Для запуска в один клик разрешите запись экрана для ECHO в macOS.','Choose a screen or window at startup. For one-click recording, allow screen capture for ECHO in macOS.','На початку виберіть екран або вікно. Для запуску одним натисканням дозвольте запис екрана для ECHO в macOS.')}</p>
+    {r.capture&&!granted&&<div className="row permission">
+      <p>{t('Для запуска без выбора экрана разрешите ECHO запись экрана в macOS.','Allow screen capture in macOS to start without choosing a screen.','На початку виберіть екран або вікно. Для запуску одним натисканням дозвольте запис екрана для ECHO в macOS.')}</p>
       <button onClick={()=>api.screenSettings().catch(e=>c.fail(e))}>{t('Разрешения macOS','macOS permissions','Дозволи macOS')}</button>
     </div>}
     <div className="row startrow">
       <p>{r.capture?t('С начала до остановки ECHO записывает экран и звук в MP4 на Mac. Начинайте с согласия участников.','ECHO records the screen and audio to a local MP4 until you stop. Get everyone’s consent before starting.','До зупинки ECHO записує екран і звук у MP4 на Mac. Починайте за згодою учасників.'):t('Текстовый чат без записи экрана и звука.','Text chat without screen or audio capture.','Текстовий чат без запису екрана та звуку.')}</p>
-      <span/><button className="primary go" id="go" onClick={()=>c.start()}><Play fill="currentColor"/>{t('Начать','Go','Почати')}</button>
+      <span/><button className="primary go" id="go" aria-description={r.capture?t('Открыть оверлей и начать запись','Open the overlay and start recording','Відкрити оверлей і почати запис'):t('Открыть чат без записи','Open chat without recording','Відкрити чат без запису')} onClick={()=>c.start()}><Play fill="currentColor"/>{t('Начать','Go','Почати')}</button>
     </div>
   </section>
 }
@@ -163,8 +168,8 @@ function Details({c,item}){
   return <div className="details stack">
     <div className="row">
       <button disabled={!!c.request} onClick={()=>{c.detail=null;c.render()}}>← {t('Все записи','All sessions','Усі записи')}</button>
-      <span/>{item.recording&&<button onClick={()=>api.video({id:item.id}).catch(e=>c.fail(e))}><Video/> MP4</button>}
-      <button disabled={!!c.request} onClick={()=>{if(confirm(t('Удалить запись вместе с видео и конспектом?','Delete this session, its video and notes?','Видалити запис разом із відео та конспектом?')))c.remove(item).catch(e=>c.fail(e))}}><Trash2/></button>
+      <span/>{item.recording&&<button aria-description={t('Открыть видео встречи','Open the session video','Відкрити відео зустрічі')} onClick={()=>api.video({id:item.id}).catch(e=>c.fail(e))}><Video/> MP4</button>}
+      <button className="danger" aria-label={t('Удалить запись и конспект','Delete recording and notes','Видалити запис і конспект')} disabled={!!c.request} onClick={()=>{if(confirm(t('Удалить запись вместе с видео и конспектом?','Delete this session, its video and notes?','Видалити запис разом із відео та конспектом?')))c.remove(item).catch(e=>c.fail(e))}}><Trash2/></button>
     </div>
     <h2>{new Date(item.started).toLocaleString(c.data.lang)}</h2>
     {c.request?<p>{t('Обрабатываю…','Processing…','Обробляю…')}</p>:item.notes?<article><h3>{t('Конспект','Notes','Конспект')}</h3><Markdown remarkPlugins={[gfm]}>{item.notes}</Markdown></article>:!!item.lines.length&&<button onClick={()=>c.notes(item)}>{t('Составить конспект','Generate notes','Створити конспект')}</button>}
@@ -191,14 +196,21 @@ export default function Launcher({c,brand,notice}){
   const {t,data,room:r}=c
   const labels={interview:t('Собеседование','Interview','Співбесіда'),study:t('Учёба','Study','Навчання'),work:t('Работа','Work','Робота')}
   const panels={settings:t('Модели','Models','Моделі'),docs:t('CV и вакансия','CV & job','CV і вакансія'),add:t('Новая комната','New room','Нова кімната'),edit:t('Переименовать','Rename','Перейменувати')}
+  const dialog=useRef()
+  useEffect(()=>{
+    const node=dialog.current
+    if(!node)return
+    node.showModal()
+    return ()=>node.close()
+  },[c.panel])
   function open(panel){if(c.request)return;c.error='';c.panel=panel;c.render()}
   return <div className="home">
-    <header>{brand}<span/><Select label="" id="interface" value={data.lang} options={languages} onChange={lang=>c.save(data,{lang})}/>
-      <button id="settings" title={panels.settings} disabled={!!c.request} onClick={()=>open('settings')}><Settings2/></button>
+    <header>{brand}<span/><Select label="" name={t('Язык интерфейса','Interface language','Мова інтерфейсу')} id="interface"  value={data.lang} options={languages} onChange={lang=>c.save(data,{lang})}/>
+      <button id="settings" aria-label={panels.settings} disabled={!!c.request} onClick={()=>open('settings')}><Settings2/></button>
     </header>
     <div className="workspace">
       <aside>
-        <div className="row"><h3>{t('Комнаты','Rooms','Кімнати')}</h3><span/><button title={panels.add} id="add" disabled={!!c.request} onClick={()=>open('add')}><Plus/></button></div>
+        <div className="row"><h3>{t('Комнаты','Rooms','Кімнати')}</h3><span/><button aria-label={panels.add} id="add" disabled={!!c.request} onClick={()=>open('add')}><Plus/></button></div>
         {data.rooms.map(item=>{
           const Icon=icons[item.kind]
           return <button className="room" disabled={!!c.request} aria-current={r===item} key={item.id} onClick={()=>c.select(item.id)}><Icon/><b>{item.title||labels[item.kind]}</b><small>{item.sessions.length||''}</small></button>
@@ -208,18 +220,18 @@ export default function Launcher({c,brand,notice}){
         {!c.panel&&notice}
         {c.detail?<Details c={c} item={c.detail}/>:<>
           <Setup {...{c,labels,open}}/>
-          <h2 className="past">{t('Мои записи','My sessions','Мої записи')}</h2>
+          <h2 className="past"><Clock3/>{t('Мои записи','My sessions','Мої записи')}</h2>
           {!r.sessions.length?<div className="empty"><EchoWave/><p>{t('Здесь появятся записи этой комнаты','Sessions in this room will appear here','Тут з’являться записи цієї кімнати')}</p></div>:
-            r.sessions.map(item=><button className="entry" key={item.id} onClick={()=>{c.detail=item;c.render()}}>
+            r.sessions.map(item=><button aria-description={t("Открыть запись и конспект","Open session and notes","Відкрити запис і конспект")} className="entry" key={item.id} onClick={()=>{c.detail=item;c.render()}}>
               {item.recording?<Video/>:<FileText/>}<b>{item.turns[0]?.question||item.lines[0]?.text||labels[r.kind]}</b><span/><small>{new Date(item.started).toLocaleString(data.lang)}</small><ChevronRight/>
             </button>)}
         </>}
       </main>
     </div>
-    {c.panel&&<div className="shade"><section className="modal stack">
-      <div className="row"><h2>{panels[c.panel]}</h2><span/><button disabled={!!c.request} onClick={()=>open('')}><X/></button></div>
+    {c.panel&&<dialog ref={dialog} className="modal stack" aria-labelledby="modal-heading" onCancel={e=>{e.preventDefault();open("")}}>
+      <div className="row"><h2 id="modal-heading">{panels[c.panel]}</h2><span/><button aria-label={t('Закрыть','Close','Закрити')} disabled={!!c.request} onClick={()=>open('')}><X/></button></div>
       {notice}
       {c.panel==='settings'?<Settings c={c}/>:c.panel==='docs'?<Documents c={c}/>:<RoomForm {...{c,labels}}/>}
-    </section></div>}
+    </dialog>}
   </div>
 }

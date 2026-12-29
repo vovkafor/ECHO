@@ -1,6 +1,6 @@
 import React,{useLayoutEffect,useEffect,useState,useRef,useReducer} from 'react'
 import {createRoot} from 'react-dom/client'
-import {ArrowUp,ChevronDown,ChevronUp,ShieldCheck,Eye,RotateCcw,Square,Plus,Image,Monitor,X,FileImage,MessageCircleQuestion} from 'lucide-react'
+import {ArrowUp,ChevronDown,ChevronUp,ShieldCheck,Eye,RotateCcw,Square,Plus,Image,Monitor,X,FileImage,MessageCircleQuestion,StepForward,MessageSquarePlus,Code2,ChevronLeft,ChevronRight,AudioLines} from 'lucide-react'
 import Launcher from './Launcher'
 import cube from './cube.png'
 import {speechTime} from './rooms.mjs'
@@ -8,6 +8,50 @@ import {codeCue} from './live.mjs'
 import {Controller} from './controller.mjs'
 
 const api=window.assistant
+// A native popover stays above dialogs and out of the measured Electron layout.
+function Hints(){
+  const ref=useRef()
+  useEffect(()=>{
+    const tip=ref.current
+    let timer,active
+    function hide(){
+      clearTimeout(timer)
+      active=null
+      tip.hidePopover()
+    }
+    function show(e){
+      const target=e.target.closest('button,[aria-description]')
+      if(target===active)return
+      hide()
+      if(!target||target.title||innerHeight<90)return
+      const text=target.getAttribute('aria-description')||target.getAttribute('aria-label')
+      if(!text)return
+      active=target
+      timer=setTimeout(()=>{
+        if(!target.isConnected)return
+        const rect=target.getBoundingClientRect()
+        tip.textContent=text
+        tip.showPopover()
+        const x=rect.left+(rect.width-tip.offsetWidth)/2
+        tip.style.left=Math.max(6,Math.min(x,innerWidth-tip.offsetWidth-6))+'px'
+        const top=rect.top-tip.offsetHeight-8
+        const below=rect.bottom+8, limit=innerHeight-tip.offsetHeight-5
+        const preferBelow=target.closest('.actions')&&below<=limit
+        tip.style.top=(preferBelow||top<5?Math.min(below,limit):top)+'px'
+      },e.type==='focusin'?0:330)
+    }
+    const escape=e=>{if(e.key==='Escape')hide()}
+    const events={pointerover:show,focusin:show,focusout:hide,pointerdown:hide,scroll:hide,keydown:escape,mouseleave:hide}
+    for(const [name,fn] of Object.entries(events))document.addEventListener(name,fn,name==='scroll')
+    window.addEventListener('blur',hide)
+    return ()=>{
+      clearTimeout(timer)
+      for(const [name,fn] of Object.entries(events))document.removeEventListener(name,fn,name==='scroll')
+      window.removeEventListener('blur',hide)
+    }
+  },[])
+  return <div ref={ref} className="echo-hint" popover="manual" role="tooltip"/>
+}
 function Overlay({c,brand,notice}){
   const {t}=c
   const [tools,setTools]=useState(false)
@@ -35,41 +79,46 @@ function Overlay({c,brand,notice}){
   const fold=()=>{c.folded=!c.folded;c.render()}
   const ask=t('Задать вопрос','Ask a question','Поставити запитання')
   const stop=t('Завершить','End session','Завершити')
-  const latest=c.partial.system||c.newQuestion||c.lastQuestion||c.live.lines.at(-1)?.text
+  const latest=c.cursor>=c.turnIndex&&c.cursor<c.live.turns.length-1?c.lastQuestion:c.partial.system||c.newQuestion||c.lastQuestion||c.live.lines.at(-1)?.text
   const back=t('Назад','Back','Назад'),forward=t('Вперёд','Forward','Далі')
+  const foldLabel=c.folded?t('Развернуть подсказки','Expand answers','Розгорнути підказки'):t('Свернуть до таймера','Collapse to timer','Згорнути до таймера')
+  const endHint=t('Завершить и сохранить конспект','End session and save notes','Завершити й зберегти конспект')
   return <div className="float">
     <header>
       {brand}
       <small className={c.rec?'recording':''}>{c.starting||c.finishing?'…':(c.rec?'● REC  ':'')+speechTime(c.elapsed)}</small>
-      <button onClick={fold} title={t('Свернуть или раскрыть','Collapse or expand','Згорнути або розгорнути')}>{c.folded?<ChevronDown/>:<ChevronUp/>}</button>
-      <button id="end" className="stop" title={stop} aria-label={stop} disabled={c.finishing} onClick={()=>c.finish()}><Square size={14} fill="currentColor"/></button>
+      <button onClick={fold} aria-label={foldLabel} aria-expanded={!c.folded} title={c.folded?foldLabel:undefined}>{c.folded?<ChevronDown/>:<ChevronUp/>}</button>
+      <button id="end" className="stop" title={c.folded?endHint:undefined} aria-description={endHint} aria-label={stop} disabled={c.finishing} onClick={()=>c.finish()}><Square size={14} fill="currentColor"/></button>
     </header>
     {!c.folded&&<section>
       {notice}
       {[...c.warnings].map(key=><p className="warning" key={key}>{warnings[key]||key}</p>)}
-      {latest&&<p className="subtitle">{latest}</p>}
+      <div className="row live-meta"><AudioLines/>{c.rec?t('Запись','Recording','Запис'):t('Чат','Chat','Чат')}<span/>{c.model&&<small className="model">{c.model}</small>}</div>
+      {c.live.turns.length-c.turnIndex>1&&<div className="row history">
+        <button disabled={disabled||!!c.request||c.cursor<=c.turnIndex} aria-label={back} aria-description={t('Вернуться к предыдущему ответу','Return to the previous answer','Повернутися до попередньої відповіді')} onClick={()=>c.move(-1)}><ChevronLeft/></button>
+        <small>{c.cursor-c.turnIndex+1} / {c.live.turns.length-c.turnIndex}</small>
+        <button disabled={disabled||!!c.request||c.cursor>=c.live.turns.length-1} aria-label={forward} aria-description={t('Перейти к следующему ответу','Go to the next answer','Перейти до наступної відповіді')} onClick={()=>c.move(1)}><ChevronRight/></button>
+      </div>}
+      {latest&&<p className="subtitle" title={latest}>{latest}</p>}
       {(c.answer||c.request)&&<div className={'spoken'+(codeCue(c.lastQuestion||'')?' code':'')} ref={output} aria-live="polite">{!c.answer?'…':!c.rec||!c.room.mic?c.answer:c.answer.split(/(\s+)/).map((part,i)=>
         i%2?part:<span key={i} className={i/2<c.read?'read':''} aria-current={i/2===c.read?'step':undefined}>{part}</span>)}</div>}
       <div className="actions row">
-        <button className="primary" disabled={!!c.request||disabled} id="reply" onClick={()=>c.ask()}><MessageCircleQuestion/>{t('Ответить','Answer','Відповісти')}</button>
-        <button id="continue" disabled={!c.canExtend} onClick={()=>c.extend()}>{c.extending?'…':t('Продолжить','Continue','Продовжити')}</button>
-        <button id="new-question"  disabled={(!c.newQuestion&&(!c.input.trim()||!!c.request))||disabled} onClick={()=>c.answerNew()}>{c.pending&&c.request?t('В очереди','Queued','У черзі'):t('Новый вопрос','New question','Нове питання')}</button>
-        {c.cursor>c.turnIndex&&<button disabled={disabled||!!c.request} onClick={()=>c.move(-1)}>← {back}</button>}
-        {c.cursor<c.live.turns.length-1&&c.cursor>=c.turnIndex&&<button disabled={disabled||!!c.request} onClick={()=>c.move(1)}>{forward} →</button>}
-        <button id="code" disabled={disabled||!!c.request} onClick={()=>c.ask('code')}>{t('Код','Code','Код')}</button>
+        <button className="primary" disabled={!!c.request||disabled} id="reply" aria-description={t('Ответить на введённый или последний услышанный вопрос','Answer the typed or last spoken question','Відповісти на введене або останнє почуте запитання')} onClick={()=>c.ask()}><MessageCircleQuestion/>{t('Ответить','Answer','Відповісти')}</button>
+        <button id="continue" aria-description={c.canExtend?t('Добавить пример или деталь к текущему ответу','Add an example or detail to this answer','Додати приклад або деталь до цієї відповіді'):t('Доступно после готового ответа','Available once the answer is ready','Доступно після готової відповіді')} disabled={!c.canExtend} onClick={()=>c.extend()}><StepForward/>{c.extending?'…':t('Продолжить','Continue','Продовжити')}</button>
+        <button id="new-question" aria-description={t('Перейти к новому вопросу. К прежнему можно вернуться','Answer the next question and keep the previous answer','Перейти до нового питання зі збереженням попередньої відповіді')}  disabled={(!c.newQuestion&&(!c.input.trim()||!!c.request))||disabled} onClick={()=>c.answerNew()}><MessageSquarePlus/>{c.pending&&c.request?t('В очереди','Queued','У черзі'):t('Новый вопрос','New question','Нове питання')}</button>
+        <button id="code" aria-description={t('Разобрать код с экрана, фото или из вопроса','Analyze code on screen, in a photo or in your question','Розібрати код з екрана, фото або запитання')} disabled={disabled||!!c.request} onClick={()=>c.ask('code')}><Code2/>{t('Код','Code','Код')}</button>
         <span/>
-        <button id="reset" disabled={disabled} onClick={()=>c.reset()}><RotateCcw/>{t('Сбросить','Reset','Скинути')}</button>
+        <button id="reset" aria-label={t('Сбросить','Reset','Скинути')} aria-description={t('Очистить подсказки и контекст. Запись сохранится','Clear answers and context. Keep the recording','Очистити підказки й контекст. Запис залишиться')} disabled={disabled} onClick={()=>c.reset()}><RotateCcw/></button>
       </div>
       {tools&&<div className="row attach">
-        {Object.entries({screen:[Monitor,t('Текст экрана','Screen text','Текст екрана')],snapshot:[Image,t('Снимок','Screenshot','Знімок')],photo:[FileImage,t('Фото','Photo','Фото')]}).map(([key,[Icon,label]])=><button key={key} onClick={()=>{setTools(false);c.capture(key)}}><Icon/>{label}</button>)}
+        {Object.entries({screen:[Monitor,t('Текст экрана','Screen text','Текст екрана')],snapshot:[Image,t('Снимок','Screenshot','Знімок')],photo:[FileImage,t('Фото','Photo','Фото')]}).map(([key,[Icon,label]])=><button key={key} aria-description={{screen:t('Распознать текст на дисплее','Read text on the display','Розпізнати текст на дисплеї'),snapshot:t('Снять экран и приложить изображение','Capture and attach your screen','Зняти екран і додати зображення'),photo:t('Выбрать изображение на Mac','Choose an image on this Mac','Вибрати зображення на Mac')}[key]} onClick={()=>{setTools(false);c.capture(key)}}><Icon/>{label}</button>)}
       </div>}
       <form className="row composer" onSubmit={e=>{e.preventDefault();c.ask()}}>
-        <button type="button" aria-label={t('Прикрепить','Attach','Прикріпити')} onClick={()=>setTools(!tools)}><Plus/></button>
-        {c.image&&<button type="button" onClick={()=>{c.image='';c.render()}}><Image/><X/></button>}
+        <button type="button" aria-expanded={tools} aria-description={t('Добавить фото, текст или снимок экрана','Attach a photo, screen text or screenshot','Додати фото, текст чи знімок екрана')} aria-label={t('Прикрепить','Attach','Прикріпити')} onClick={()=>setTools(!tools)}><Plus/></button>
+        {c.image&&<button type="button" aria-label={t('Убрать изображение','Remove image','Прибрати зображення')} onClick={()=>{c.image='';c.render()}}><Image/><X/></button>}
         <input id="prompt" aria-label={ask} placeholder={t('Ваш вопрос…','Your question…','Ваше запитання…')} value={c.input} onChange={e=>{c.input=e.target.value;c.render()}}/>
         <button type="submit" id="send" disabled={disabled||!!c.request} aria-label={t('Отправить','Send','Надіслати')}><ArrowUp/></button>
       </form>
-      {c.model&&<small className="model">{c.model}</small>}
     </section>}
   </div>
 }
@@ -93,12 +142,12 @@ function App(){
   const privacy=c.data.privacy
   const label=privacy?t('Защита окна','Window protection','Захист вікна'):t('Видно всем','Visible to all','Видно всім')
   const title=label+' · '+t('Защита не гарантирует скрытие во всех программах показа экрана.','Some screen sharing apps may still capture ECHO.','Захист не гарантує приховування в усіх програмах показу екрана.')
-  const brand=<button className="brand" id="privacy" title={title} aria-label={title} aria-pressed={privacy} onClick={()=>c.save(c.data,{privacy:!privacy})}>
+  const brand=<button className="brand" id="privacy" title={overlay&&c.folded?title:undefined} aria-description={(privacy?t('Отключить защиту','Disable protection','Вимкнути захист'):t('Включить защиту','Enable protection','Увімкнути захист'))+' · '+title} aria-label={label} aria-pressed={privacy} onClick={()=>c.save(c.data,{privacy:!privacy})}>
     <img src={cube} alt=""/>{!overlay&&<b>ECHO</b>}
     <em>{privacy?<ShieldCheck/>:<Eye/>}{!overlay&&label}</em>
   </button>
-  const notice=c.error&&<div className="warning row">{c.error}<span/><button onClick={()=>{c.error='';c.render()}}><X/></button></div>
+  const notice=c.error&&<div role="alert" className="warning row">{c.error}<span/><button aria-label={t('Закрыть сообщение','Dismiss message','Закрити повідомлення')} onClick={()=>{c.error='';c.render()}}><X/></button></div>
   const View=overlay?Overlay:Launcher
-  return <div ref={box} className={'echo '+(overlay?'overlay':'desktop')}><View {...{c,brand,notice}}/></div>
+  return <div ref={box} className={'echo '+(overlay?'overlay':'desktop')}><View {...{c,brand,notice}}/><Hints/></div>
 }
 createRoot(document.getElementById('root')).render(<App/>)
