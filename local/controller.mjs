@@ -115,10 +115,24 @@ export class Controller {
     if(e.type==='partial')this.partial[e.source]=e.text
     if(e.type==='line'){
       delete this.partial[e.source]
-      const text=normalizeSpeech(e.text,this.terms)
-      this.line(e.source,text,e.lag,text!==e.text?e.text:'')
+      let raw=e.text, text=normalizeSpeech(raw,this.terms)
+      const interview=e.source==='system'&&this.room.kind==='interview'
+      if(interview){
+        const head=this.fragment
+        this.fragment=null
+        const index=head?this.live.lines.indexOf(head):-1
+        if(index>=this.from&&this.elapsed-(e.lag||0)-head.at<=8&&!spokenCue(text.replace(/[?.!]+$/,''))){
+          raw=(head.original||head.text)+' '+raw
+          text=normalizeSpeech(raw,this.terms)
+          this.live.lines.splice(index,1)
+        }
+      }
+      this.line(e.source,text,e.lag,text!==raw?raw:'')
       const cue=e.source==='system'&&spokenCue(text)
-      if(cue){
+      const incomplete=interview&&cue&&/\b(?:between|instead of|such as|how would you|can you|could you|tell (?:us|me) about|experience with|how would you (?:handle|design|test|implement|prevent)|what is the|what would you do if)[,.… ]*$/i.test(cue)
+      if(incomplete){
+        this.fragment=this.live.lines.findLast(l=>l.source==='system'&&l.text===text)
+      }else if(cue){
         const greeting=/^(?:hello|hi|good (?:morning|evening|afternoon)|nice to meet you)\b/i.test(cue)
         if(!greeting||question(cue)||!this.live.turns.length&&!this.pending&&!this.request)this.enqueue(cue,true)
       }
@@ -174,6 +188,7 @@ export class Controller {
     if(this.live||this.request)return
     this.starting=true;this.error='';this.warnings.clear()
     this.live={id:crypto.randomUUID(),started:Date.now(),lines:[],turns:[],notes:''}
+    this.fragment=null
     this.from=this.turnIndex=0
     this.cursor=-1;this.positions=[];this.heardAt=0
     this.terms=this.room.kind==='interview'?vocabulary(this.room.cv,this.room.interviewNotes):[]
@@ -323,6 +338,7 @@ export class Controller {
   async reset(){
     this.pending='';clearTimeout(this.timer)
     await this.cancel()
+    this.fragment=null
     this.from=this.live.lines.length;this.turnIndex=this.live.turns.length
     this.cursor=this.turnIndex-1;this.positions=[];this.heardAt=this.from
     this.partial={}

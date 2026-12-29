@@ -62,6 +62,9 @@ function supported(sentence,evidence){
 export function interviewQuery({kind,action='reply',input='',history=[],language='en',image}){
   if(kind!=='interview'||action!=='reply'||image||!input.trim())return
   const q=input.trim()
+  // Ambiguous dictation ("have you explained ...") can be answered with
+  // a comparison, without asserting a past interaction.
+  if(/^have you explained (?:the )?difference between\b/i.test(q)&&!/\b(?:at|to|for|your|before|during|when|in)\b/i.test(q))return 'comparison'
   const previous=history.at(-1)?.question||''
   if(hypothetical.test(q)&&!overview.test(q)&&!/(?:describe|summari[sz]e|explain) your/i.test(q))return 'technical'
   const shortFollow=previous&&personal.test(previous)&&/^(?:anywhere|anything|anyone|how long|what else)\b/i.test(q)
@@ -133,6 +136,13 @@ export function evidenceTask({input,cv,interviewNotes,history=[],style='brief',c
       if(summary.length)return summary.slice(0,count).map(f=>spoken(f.text)).join(' ')
     }
     if(current&&currentWork.length&&!anchor&&!metric.test(input)&&!example&&/tell|describe|walk|what is|what’s|what do you do now/i.test(input))return currentWork.slice(0,count).join(' ')
+    if(style==='brief'){
+      const tools=input.trim().match(/^(?:tell (?:me|us) about|describe|what is) your experience with ([\w+#-]+)(?: and)? ([\w+#-]+)[?.!]*$/i)
+      if(tools){
+        const matches=facts.filter(f=>tools.slice(1).every(t=>tokens(f.text).includes(t.toLowerCase()))&&spoken(f.text))
+        if(matches.length===1)return spoken(matches[0].text)
+      }
+    }
     if(!selected.length)return missing
     if(people&&!selected.some(f=>/\b(?:managed|led|supervised|team of|direct reports?)\b.{0,30}\b\d+\b(?!%)|\b\d+ (?:people|engineers|developers|direct reports)\b/i.test(f.text)))return missing
     if(motivation&&!selected.some(f=>/\b(?:because|looking for|want to|interested in|motivated by|drawn to)\b/i.test(f.text)))return missing

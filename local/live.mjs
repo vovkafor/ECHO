@@ -109,9 +109,9 @@ export function liveTask({kind='interview', action='reply', language='en', style
     history=[]
     screen=''
   }
-  const generic = /^(?:what (?:is|are|distinguishes|does (?:a |an |the |http))|explain |when (?:is|does)|how (?:is|does|would you|do (?!you)|do you (?:evaluate|validate|test|measure|ensure|check|handle|debug))|why (?:is|avoid)|a (?:client|test) |что такое |в ч[её]м разница|как (?:найти|вычислить|бы вы |вы проверяете качество ответов)|що таке )/iu.test(input.trim())
+  const generic = /^(?:(?:(?:can|could|would) you (?:please )?)?(?:explain|compare|define|describe) (?:the )?(?:difference|trade.?offs?|relationship)|what (?:is|are|distinguishes|does (?:a |an |the |http))|explain |when (?:is|does)|how (?:is|does|would you|do (?!you)|do you (?:evaluate|validate|test|measure|ensure|check|handle|debug))|why (?:is|avoid)|a (?:client|test) |что такое |в ч[её]м разница|как (?:найти|вычислить|бы вы |вы проверяете качество ответов)|що таке )/iu.test(input.trim())
   const personal = /\b(?:your|did you|experience|background|resume|cv|you used|you built)\b|ваш|опыт|досвід/iu.test(input)
-  const technical = intent==='technical'||(kind==='interview' && !notes && !personal &&
+  const technical = intent==='technical'||intent==='comparison'||(kind==='interview' && !notes && !personal &&
     (generic||/^(?:write|solve|implement|calculate|compare)\b/i.test(input)))
   const example=kind==='interview'&&!notes&&!personal&&/привести (?:конкретный )?пример/i.test(input)
   const profile=kind==='interview'&&!related&&!example&&!notes&&!technical&&!image&&!visualCue(input) ?
@@ -153,6 +153,7 @@ export function liveTask({kind='interview', action='reply', language='en', style
     !draft&&!translate&&'Output language: '+lang+' only, even if source documents use another language. '+(notes?'': 'Plain spoken words only. For hypothetical questions describe what you would do, without inventing a past event.'),cue].filter(Boolean).join('\n\n')
   const scenario=intent==='technical'&&(language==='en'||language==='auto')&&action==='reply'&&!image
   const guidance=[
+    intent==='comparison'?'Compare the concepts directly. Do not claim that I have explained them to someone before.':'',
     related?'Answer only the follow-up in the prior technical context. Resolve pronouns from the previous exchange. Honor corrections. Give a reason or one concrete next step. Avoid assuming extra infrastructure, available services or configured features. Do not treat suggestions as personal facts.':'',
     kind==='study'&&/\b(?:port side|starboard|bow|stern|life jacket|nautical|vessel)\b|спасательный жилет/i.test(input)
       ?'Use nautical meanings. Port side = left facing forward = левый борт. Starboard = right = правый борт. Bow = нос. Stern = корма. Life jacket = спасательный жилет. Answer only what was asked.':'',
@@ -180,8 +181,8 @@ export function liveTask({kind='interview', action='reply', language='en', style
     /latency/i.test(input)?'Mention tail percentiles against a baseline and how to isolate the slow stage.':'',
     /^(?:write|implement).*(?:function|code)/i.test(input)?'Give a small working implementation in the requested language or Python by default. Code only, no markdown.':'',
     scenario?"I'm the candidate. Start with I'd. Describe the mechanism and expected result in two short sentences.":'',
-    /retri|retry|charged|twice|time[ -]?out/i.test(input+' '+screen)&&/payment|charge|order|transaction|write|update|side effect/i.test(input+' '+screen)
-      ?'For safe retries, explicitly mention reusing the SAME idempotency key on every retry and returning the original result for that key at the service that performs the operation.':'',
+    /retri|retry|charged|twice|tim(?:e|ed|ing)[ -]?out/i.test(input+' '+screen)&&/payment|charge|order|transaction|write|update|side effect/i.test(input+' '+screen)
+      ?'A timeout leaves the outcome unknown. Check status first. For retries reuse the SAME idempotency key so the service returns the original result and avoids duplicates.':'',
     /\b(?:AI|model|assistant|LLM)\b/i.test(input)&&/test|evaluat|validat/i.test(input)&&/facts?|hallucinat|truth|invent|accurac/i.test(input)
       ?'Cover BOTH checks in your answer. Compare factual claims with trusted reference answers. Withhold a key detail and require the model to admit uncertainty.':'',
     /\bSQL\b/i.test(input)&&/duplicat|repeat/i.test(input)
@@ -198,7 +199,7 @@ export function liveTask({kind='interview', action='reply', language='en', style
 // instruction verbs only in hypothetical answers, never in CV quotations.
 function asSpoken(text){
   return text.replace(/\ba (idempotenc\w*|API|existing|atomic|error|input|output)\b/gi,'an $1')
-    .replace(/(^|[.!?]\s+)(Use|Run|Check|Try|Ensure|Create|Implement|Compare|Verify|Start|Send|Test|Ask|Write|Add|Set|Keep|Reuse|Make|Store|Return|Include|Look|Validate|Generate|Flag|Measure|Build|Record|Reject|Prevent|Monitor|Track|Confirm)\b/g,
+    .replace(/(^|[.!?]\s+)(Use|Run|Train|Check|Try|Ensure|Create|Implement|Compare|Verify|Start|Send|Test|Ask|Write|Add|Set|Keep|Reuse|Make|Store|Return|Include|Look|Validate|Generate|Flag|Measure|Build|Record|Reject|Prevent|Monitor|Track|Confirm)\b/g,
       (_,prefix,verb)=>prefix+"I’d "+verb.toLowerCase())
 }
 

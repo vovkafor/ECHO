@@ -195,3 +195,21 @@ test('brief example focuses on the requested technology within the same job',()=
   assert.match(text,/Python and SQL/)
   assert.doesNotMatch(text,/trained|APIs/)
 })
+
+test('technical questions survive indirect wording without claiming past work',()=>{
+  for(const q of ['Could you explain the difference between precision and recall?', 'Have you explained the difference between precision and recall?']){
+    const job=task(q)
+    assert.equal(job.schema,undefined)
+    assert.match(job.messages.at(-1).content,/denominators/)
+    assert.doesNotMatch(JSON.stringify(job.messages),/Northwind/)
+  }
+  assert.ok(task('Have you explained the difference between models to customers at Northwind?').schema)
+  assert.match(task('What would you do if a payment request timed out?').messages.at(-1).content,/idempotency key/)
+})
+test('experience with two tools can use one explicit CV action even if the model selected nothing',()=>{
+  const question='Tell me about your experience with Python and SQL.'
+  const job=task(question,{cv:'Developer 2022 – 2024\n• Automated weekly imports with Python and SQL.'})
+  assert.equal(result(job,[],''),'I automated weekly imports with Python and SQL.')
+  const different=task(question,{cv:'Built a Python service. Tested separate SQL queries.'})
+  assert.doesNotMatch(result(different,[],''),/Python|SQL/)
+})

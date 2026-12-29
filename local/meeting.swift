@@ -16,6 +16,35 @@ func stdoutEvent(_ data: [String:Any]) {
     }
 }
 
+// The system stream can be much quieter than the microphone. Estimate steady
+// background levels over 200 ms, ignoring individual clicks and speech peaks.
+struct SpeechGate {
+    private var floor:Float = 0
+    private var low = Float.infinity, high:Float = 0
+    private var samples = 0
+    mutating func active(_ packet:UnsafeBufferPointer<Float>) -> Bool {
+        guard packet.count > 1 else {return false}
+        var power:Float = 0, peak:Float = 0
+        for x in packet { power += x*x; peak = max(peak,abs(x)) }
+        let rms = sqrt(max(0,power-peak*peak)/Float(packet.count-1))
+        low = min(low,rms); high = max(high,rms)
+        samples += packet.count
+        if samples >= 3200 {
+            if high < low*1.35 {floor = min(low,0.02)}
+            else {floor = min(floor,low)}
+            samples = 0; low = .infinity; high = 0
+        }
+        return rms > max(0.00025,floor*1.7)
+    }
+    // Apply one bounded gain per utterance, only to the recognizer's copy.
+    static func level(_ audio:[Float]) -> [Float] {
+        let peak = audio.reduce(Float(0)){max($0,abs($1))}
+        guard peak > 0 && peak < 0.15 else {return audio}
+        let gain = min(32,0.15/peak)
+        return audio.map{$0*gain}
+    }
+}
+
 // Apple Speech can interrupt one recognition task when another channel starts.
 // Segment independently, then transcribe complete utterances in a single queue.
 final class Channel: @unchecked Sendable {
@@ -26,6 +55,7 @@ final class Channel: @unchecked Sendable {
     private let mono=AVAudioFormat(standardFormatWithSampleRate:16000,channels:1)!
     private var converter:AVAudioConverter?
     private var utterance:[Float]=[], silence=0
+    private var gate = SpeechGate()
     private var previewAt=0
     private let previewSlot=DispatchSemaphore(value:1)
     private var lead:[Float]=[]
@@ -61,7 +91,14 @@ final class Channel: @unchecked Sendable {
     func feed(_ normalized:AVAudioPCMBuffer) {
         guard let samples=normalized.floatChannelData?[0] else {return}
         let packet=UnsafeBufferPointer(start:samples,count:Int(normalized.frameLength))
-        let signal=packet.contains(where:{abs($0)>0.009})
+        if name=="system" {
+            for i in stride(from:0,to:packet.count,by:320){
+                let frame=UnsafeBufferPointer(rebasing:packet[i..<min(i+320,packet.count)])
+                consume(frame,signal:gate.active(frame))
+            }
+        } else {consume(packet,signal:packet.contains(where:{abs($0)>0.009}))}
+    }
+    private func consume(_ packet:UnsafeBufferPointer<Float>,signal:Bool){
         if signal && !started {
             started=true
             utterance=lead
@@ -97,7 +134,7 @@ final class Channel: @unchecked Sendable {
         silence=0
         if valid {
             let at=ProcessInfo.processInfo.systemUptime
-            Channel.jobs.async(group:Channel.pending){ self.transcribe(audio,at) }
+            Channel.jobs.async(group:Channel.pending){ self.transcribe(self.name=="system" ? SpeechGate.level(audio) : audio,at) }
         }
     }
     private func transcribe(_ audio:[Float],_ at:Double,preview:Bool=false){
