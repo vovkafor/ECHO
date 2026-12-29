@@ -19,11 +19,11 @@ export function migrate(value={}){
 export function speechTime(seconds){
   return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,'0')).join(':')
 }
-export function timeline(item,from=0){
+export function timeline(item,from=0,includeSuggestions=!item.recording){
   const rows=[...item.lines.slice(from)]
   for(const turn of item.turns){
     if(!turn.question || rows.some(line=>line.text===turn.question))continue
-    const text=item.recording ? turn.question : turn.question+'\nSuggested answer (unverified): '+turn.text
+    const text=!includeSuggestions ? turn.question : turn.question+'\nSuggested answer (unverified): '+turn.text
     rows.push({source:'chat',text,at:turn.at||0})
   }
   return rows.sort((a,b)=>a.at-b.at).map(l=>speechTime(l.at)+' '+l.source+' · '+l.text).join('\n')

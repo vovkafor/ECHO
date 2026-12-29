@@ -83,3 +83,12 @@
 .float .model{text-align:right;line-height:1;margin:0 4px}
 .echo .warning{font-size:13px;color:#ffcc9f;background:#ffc4790d;border-radius:10px;padding:8px 12px;overflow:auto;max-height:82px;user-select:text;overflow-wrap:anywhere}
 @media(max-width:910px){.workspace aside{padding:20px 7px}.workspace .room{font-size:13px;gap:8px}.fields{gap:8px}.fields select{font-size:13px;padding:9px 6px}.echo .choices svg{display:none}.echo .toggle{font-size:12px}}
+
+.float .spoken .read{opacity:.68}
+.float .spoken [aria-current]{background:#364d77;color:#fff;border-radius:4px;box-shadow:0 0 0 2px #364d77}
+
+.float .actions{flex-wrap:wrap}
+.float .spoken.code{font:15px/1.55 Menlo,monospace;tab-size:4}
+
+.doc-drop small{display:block;color:#a7b8d7;margin:0 0 7px}
+.echo .doc-drop.hovering textarea{outline:2px dashed #91b6ff;background:#21304a}

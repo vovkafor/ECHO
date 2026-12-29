@@ -4,6 +4,7 @@ import {ArrowUp,ChevronDown,ChevronUp,ShieldCheck,Eye,RotateCcw,Square,Plus,Imag
 import Launcher from './Launcher'
 import cube from './cube.png'
 import {speechTime} from './rooms.mjs'
+import {codeCue} from './live.mjs'
 import {Controller} from './controller.mjs'
 
 const api=window.assistant
@@ -14,8 +15,10 @@ function Overlay({c,brand,notice}){
   const output=useRef()
   useEffect(()=>{const id=setInterval(tick,1000);return ()=>clearInterval(id)},[])
   useLayoutEffect(()=>{
-    if(output.current)output.current.scrollTop=output.current.scrollHeight
-  },[c.answer])
+    const current=output.current?.querySelector('[aria-current]')
+    if(current)current.scrollIntoView({block:'nearest'})
+    else if(output.current&&c.read)output.current.scrollTop=output.current.scrollHeight
+  },[c.read,c.answer,c.folded])
   const warnings={
     mic:t('Нет доступа к микрофону. Записывается только звук окна или системы.','No microphone access. Only window or system audio is captured.','Немає доступу до мікрофона. Записується лише звук вікна чи системи.'),
     picker:t('Выберите экран или окно в диалоге macOS.','Choose a screen or window in the macOS picker.','Оберіть екран або вікно в діалозі macOS.'),
@@ -32,7 +35,8 @@ function Overlay({c,brand,notice}){
   const fold=()=>{c.folded=!c.folded;c.render()}
   const ask=t('Задать вопрос','Ask a question','Поставити запитання')
   const stop=t('Завершить','End session','Завершити')
-  const latest=c.partial.system||c.partial.mic||c.live.lines.at(-1)?.text
+  const latest=c.partial.system||c.newQuestion||c.lastQuestion||c.live.lines.at(-1)?.text
+  const back=t('Назад','Back','Назад'),forward=t('Вперёд','Forward','Далі')
   return <div className="float">
     <header>
       {brand}
@@ -44,10 +48,15 @@ function Overlay({c,brand,notice}){
       {notice}
       {[...c.warnings].map(key=><p className="warning" key={key}>{warnings[key]||key}</p>)}
       {latest&&<p className="subtitle">{latest}</p>}
-      {(c.answer||c.request)&&<div className="spoken" ref={output} aria-live="polite">{c.answer||'…'}</div>}
+      {(c.answer||c.request)&&<div className={'spoken'+(codeCue(c.lastQuestion||'')?' code':'')} ref={output} aria-live="polite">{!c.answer?'…':!c.rec||!c.room.mic?c.answer:c.answer.split(/(\s+)/).map((part,i)=>
+        i%2?part:<span key={i} className={i/2<c.read?'read':''} aria-current={i/2===c.read?'step':undefined}>{part}</span>)}</div>}
       <div className="actions row">
-        <button className="primary" disabled={!!c.request||disabled} id="reply" onClick={()=>c.ask()}><MessageCircleQuestion/>{t('Что ответить?','What to answer?','Що відповісти?')}</button>
-        <button id="clarify" disabled={!!c.request||disabled} onClick={()=>c.input.trim()?c.ask():c.ask('clarify')}>{ask}</button>
+        <button className="primary" disabled={!!c.request||disabled} id="reply" onClick={()=>c.ask()}><MessageCircleQuestion/>{t('Ответить','Answer','Відповісти')}</button>
+        <button id="continue" disabled={!c.canExtend} onClick={()=>c.extend()}>{c.extending?'…':t('Продолжить','Continue','Продовжити')}</button>
+        <button id="new-question"  disabled={(!c.newQuestion&&(!c.input.trim()||!!c.request))||disabled} onClick={()=>c.answerNew()}>{c.pending&&c.request?t('В очереди','Queued','У черзі'):t('Новый вопрос','New question','Нове питання')}</button>
+        {c.cursor>c.turnIndex&&<button disabled={disabled||!!c.request} onClick={()=>c.move(-1)}>← {back}</button>}
+        {c.cursor<c.live.turns.length-1&&c.cursor>=c.turnIndex&&<button disabled={disabled||!!c.request} onClick={()=>c.move(1)}>{forward} →</button>}
+        <button id="code" disabled={disabled||!!c.request} onClick={()=>c.ask('code')}>{t('Код','Code','Код')}</button>
         <span/>
         <button id="reset" disabled={disabled} onClick={()=>c.reset()}><RotateCcw/>{t('Сбросить','Reset','Скинути')}</button>
       </div>

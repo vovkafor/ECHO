@@ -18,7 +18,14 @@ export async function capture(source, win) {
     if (!file) return ''
     return encode(nativeImage.createFromPath(file))
   }
-  if (source === 'clipboard') text = clipboard.readText()
+  if (source?.pdf instanceof Uint8Array) {
+    const bytes=Buffer.from(source.pdf.buffer,source.pdf.byteOffset,source.pdf.byteLength)
+    if(bytes.length>20*1024*1024||bytes.toString('latin1',0,5)!=='%PDF-')throw Error('Invalid PDF')
+    const request=exec(helper,['pdf'],{timeout:30000})
+    request.child.stdin.on('error',()=>{})
+    request.child.stdin.end(bytes)
+    text=(await request).stdout
+  } else if (source === 'clipboard') text = clipboard.readText()
   else if (source === 'file') {
     const {filePaths:[file]} = await dialog.showOpenDialog(win, {
       properties:['openFile'], filters:[{name:'Документ', extensions:['pdf','docx','txt','md','rtf']}]

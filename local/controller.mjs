@@ -1,5 +1,18 @@
-import {question} from './live.mjs'
+import {question,spokenCue,visualCue} from './live.mjs'
 import {appendLine,screenExcerpt,chunks,locales,migrate,room,screenQuestion,timeline} from './rooms.mjs'
+import {interviewNotes,visualEvidence,slideText} from './interview-notes.mjs'
+import {vocabulary,normalizeSpeech} from './vocabulary.mjs'
+// Match overlapping speech previews without counting repeated partials twice.
+const words=text=>text.toLowerCase().split(/\s+/).map(w=>w.replace(/[^\p{L}\p{N}]/gu,''))
+export function progress(answer,speech,read){
+  const target=words(answer), heard=words(speech)
+  for(let end=Math.min(read+12,target.length);end>read;end--){
+    const size=Math.min(3,end,heard.length)
+    if(size<2&&!(end===read+1&&target[end-1].length>=5))continue
+    if(heard.slice(-size).every((w,i)=>w&&w===target[end-size+i]))return end
+  }
+  return read
+}
 const api=window.assistant
 
 // One writer owns the active recording, the response queue and the persisted room list.
@@ -38,6 +51,19 @@ export class Controller {
     this.error='';this.panel='';this.detail=null
     this.save(this.data,{selected:id})
   }
+  async dropPdf(files,key){
+    const room=this.room, previous=room[key]
+    this.error=''
+    try{
+      const file=files[0]
+      if(files.length!==1||!file.name.toLowerCase().endsWith('.pdf')||file.size>20*1024*1024||
+        await file.slice(0,5).text()!=='%PDF-')
+        throw Error(this.t('Выберите один PDF до 20 МБ','Choose one PDF up to 20 MB','Виберіть один PDF до 20 МБ'))
+      const text=await api.capture({pdf:new Uint8Array(await file.arrayBuffer())})
+      if(!text?.trim())throw Error(this.t('В PDF нет текста','No text in PDF','У PDF немає тексту'))
+      if(this.room===room&&room[key]===previous)await this.save(room,{[key]:text})
+    }catch(e){this.fail(e)}
+  }
   async capture(source,key){
     try{
       const value=await api.capture(source)
@@ -49,7 +75,7 @@ export class Controller {
     this.render()
   }
   event(e){
-    if(e.requestId && this.request===e.requestId && this.live && !this.finishing){
+    if(!this.extending && e.requestId && this.request===e.requestId && this.live && !this.finishing){
       if(e.start){this.model=e.start;this.answer=''}
       if(e.delta)this.answer+=e.delta
       this.render()
@@ -63,15 +89,27 @@ export class Controller {
       this.live.recording=e.saved
       this.rec=false
     }
+    if(e.source==='mic'&&this.answer&&['reading','partial','line'].includes(e.type)){
+      this.read=progress(this.answer,e.text,this.read)
+    }
     if(e.type==='partial')this.partial[e.source]=e.text
     if(e.type==='line'){
       delete this.partial[e.source]
-      this.line(e.source,e.text,e.lag)
-      if(e.source==='system' && question(e.text))this.enqueue(e.text)
+      const text=normalizeSpeech(e.text,this.terms)
+      this.line(e.source,text,e.lag,text!==e.text?e.text:'')
+      const cue=e.source==='system'&&spokenCue(text)
+      if(cue){
+        const greeting=/^(?:hello|hi|good (?:morning|evening|afternoon)|nice to meet you)\b/i.test(cue)
+        if(!greeting||question(cue)||!this.live.turns.length&&!this.pending&&!this.request)this.enqueue(cue,true)
+      }
     }
     if(e.type==='screen'){
-      const q=screenQuestion(e.text,question)
-      this.screen=screenExcerpt(e.text,q&&q!==this.lastScreen?'':this.screen)
+      this.frame=this.room.kind==='interview'?slideText(e.text):e.text
+      const q=screenQuestion(this.frame,line=>{
+        if(this.room.kind==='interview'&&this.room.speech==='en'&&/^[а-яёіїє]/iu.test(line)&&!/[?？]$/.test(line))return false
+        return question(line)
+      })
+      this.screen=screenExcerpt(this.frame,q&&q!==this.lastScreen?'':this.screen)
       if(q && q!==this.lastScreen){
         this.line('screen',q)
         this.enqueue(q)
@@ -80,15 +118,21 @@ export class Controller {
     }
     this.render()
   }
-  line(source,text,lag=0){
-    appendLine(this.live.lines,{at:Math.max(0,Math.round(this.elapsed-lag)),source,text})
+  line(source,text,lag=0,original=''){
+    const visual=this.room.kind==='interview'?visualEvidence(text,this.frame,source==='screen'):''
+    appendLine(this.live.lines,{at:Math.max(0,Math.round(this.elapsed-lag)),source,text,
+      ...(visual&&{visual}),...(original&&{original})})
     void this.save()
   }
-  enqueue(text){
-    if(!this.room.auto||this.finishing)return
+  enqueue(text,spoken=false){
+    if(this.finishing)return
+    if(!spoken&&this.pending&&this.pendingSpeech)return
     const signature=text.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
     if(signature===this.signature && Date.now()-this.asked<22000)return
+    if(this.extending&&spoken)void this.cancel().catch(e=>this.fail(e))
+    if(!this.room.auto)return
     this.signature=signature;this.asked=Date.now()
+    this.pendingSpeech=spoken
     this.pending=text
     clearTimeout(this.timer)
     this.timer=setTimeout(()=>this.drain(),350)
@@ -104,13 +148,16 @@ export class Controller {
     this.starting=true;this.error='';this.warnings.clear()
     this.live={id:crypto.randomUUID(),started:Date.now(),lines:[],turns:[],notes:''}
     this.from=this.turnIndex=0
-    this.screen=this.lastScreen=this.signature=this.input=this.answer=this.model=this.pending=this.image=''
+    this.cursor=-1;this.positions=[];this.heardAt=0
+    this.terms=this.room.kind==='interview'?vocabulary(this.room.cv,this.room.interviewNotes):[]
+    this.read=0
+    this.frame=this.screen=this.lastScreen=this.signature=this.input=this.answer=this.model=this.pending=this.image=''
     this.lastQuestion='';this.partial={};this.folded=false;this.panel='';this.detail=null
     this.rec=false
     this.render()
     try{
       if(this.room.capture){
-        this.rec=await api.begin({id:this.live.id,locale:locales[this.room.speech],mic:this.room.mic})
+        this.rec=await api.begin({id:this.live.id,locale:locales[this.room.speech],mic:this.room.mic,terms:this.terms})
         if(!this.rec){
           this.live=null
           this.error=this.t('Запись отменена. Можно начать снова.','Recording cancelled. You can start again.','Запис скасовано. Спробуйте ще раз.')
@@ -131,34 +178,114 @@ export class Controller {
     try{return await api.run({...args,requestId:this.request})}
     finally{this.request=null;this.render()}
   }
+  move(step){
+    if(!this.live||this.request||this.finishing)return
+    const index=this.cursor+step
+    if(index<this.turnIndex||!this.live.turns[index])return
+    if(step&&this.cursor>=0)this.positions[this.cursor]=this.read
+    const row=this.live.turns[index]
+    this.cursor=index
+    this.answer=row.text;this.model=row.source;this.lastQuestion=row.question
+    this.read=this.positions[index]||0
+    this.error=''
+    this.render()
+  }
+  get newQuestion(){
+    const recent=this.live?.lines.slice(this.heardAt)
+    return this.partial.system||(this.pendingSpeech&&this.pending)||recent?.findLast(l=>l.source==='system')?.text||this.pending||recent?.findLast(l=>l.source==='screen')?.text
+  }
+  get canExtend(){
+    return !!this.live&&!this.starting&&!this.finishing&&!this.request&&!this.pending&&
+      this.cursor>=this.turnIndex&&!!this.live.turns[this.cursor]?.text
+  }
+  async extend(){
+    if(!this.canExtend)return
+    const row=this.live.turns[this.cursor]
+    const {kind,language,cv,interviewNotes}=this.room
+    this.extending=true
+    this.error=''
+    const turn=this.requestAnswer({live:true,action:'continue',input:row.question,context:row.text,
+      kind,language,cv,interviewNotes})
+    this.inflight=turn
+    try{
+      const response=await turn
+      if(this.inflight!==turn||this.pending||this.finishing)return
+      const extra=response.text.trim()
+      if(!extra||row.text.toLowerCase().includes(extra.toLowerCase())){
+        this.error=this.t('Новых деталей нет','No new details','Нових деталей немає')
+        return
+      }
+      this.read=row.text.trim().split(/\s+/).length
+      row.text=row.text.trimEnd()+'\n\n'+extra
+      this.model=row.source=response.source
+      this.answer=row.text
+      await this.save()
+    }catch(e){if(this.inflight===turn)this.fail(e)}
+    finally{
+      this.extending=false
+      if(this.inflight===turn)this.inflight=null
+      this.render()
+      this.drain()
+    }
+  }
+  async answerNew(){
+    if(this.input.trim()&&!this.request)return this.ask()
+    const q=this.newQuestion
+    if(!q||this.finishing)return
+    clearTimeout(this.timer)
+    if(this.request){
+      this.pending=q;this.pendingSpeech=true
+      this.render()
+      return
+    }
+    this.pending=''
+    await this.ask('reply',q,true)
+  }
   async ask(action='reply',input=this.input,automatic=false){
     if(this.request||this.finishing||!this.live||this.starting)return
     const {style,kind,custom,language,cv,interviewNotes}=this.room
     const context=[timeline({...this.live,turns:[],lines:this.live.lines.slice(this.from).slice(-50)}),...Object.values(this.partial)].filter(Boolean).join('\n')
-    const history=this.live.turns.slice(this.turnIndex)
+    const history=this.live.turns.slice(this.turnIndex,this.cursor+1)
     const onScreen=automatic&&input===this.lastScreen
     const image=automatic?null:this.image
     if(!input.trim()&&!context&&!this.screen&&!image&&!history.length){
       this.warnings.add('empty');this.render();return
     }
+    if(this.cursor>=this.turnIndex)this.positions[this.cursor]=this.read
+    this.heardAt=this.live.lines.length
     this.warnings.delete('empty')
+    this.read=0
     this.error=this.answer=''
-    this.lastQuestion=input||this.lastScreen||context.slice(-130)||this.screen.slice(-130)||(image?this.t('Изображение','Image','Зображення'):'')
+    const spokenQuestion=!image&&action==='reply'
+      ?this.live.lines.slice(this.from).findLast(l=>l.source!=='mic'&&question(l.text))?.text:''
+    this.lastQuestion=input||spokenQuestion||(action==='code'?this.t('Код','Code','Код'):'')||this.lastScreen||context.slice(-130)||this.screen.slice(-130)||(image?this.t('Изображение','Image','Зображення'):'')
     if(!automatic)this.pending=''
     const at=this.elapsed
+    const prior=kind==='work'&&this.room.sessions.find(s=>s!==this.live&&(s.result||s.notes))
+    const brief=prior?'Confirmed results: '+(prior.result||'none').slice(0,3000)+'\nPrior notes (plans only): '+(prior.notes||'').slice(0,1600):''
+    const frameSession=!image&&this.rec&&(action==='code'||visualCue(input||spokenQuestion||''))?this.live.id:undefined
     const turn=this.requestAnswer({live:true,kind,action,language,style,custom:style==='custom'?custom:'',
       cv,interviewNotes,context:onScreen?'':context||(!input&&!this.screen&&!image?history.at(-1)?.question:''),
-      screen:this.screen,input,history:onScreen?[]:history.slice(-2),image})
+      screen:this.screen,input:input||spokenQuestion||'',
+      brief,frameSession,history:onScreen?[]:history.slice(-2),image})
     this.inflight=turn
     try{
       const response=await turn
       if(this.inflight!==turn)return
       this.answer=response.text
       this.model=response.source
+      this.cursor=this.live.turns.length
       this.live.turns.push({...response,question:this.lastQuestion,at})
       if(!automatic){if(this.input===input)this.input='';this.image=''}
       this.save()
-    }catch(e){if(this.inflight===turn)this.fail(e)}
+    }catch(e){
+      if(this.inflight===turn){
+        const previous=this.live.turns[this.cursor]
+        if(previous)this.move(0)
+        else this.answer=''
+        this.fail(e)
+      }
+    }
     finally{if(this.inflight===turn)this.inflight=null;this.drain()}
   }
   async cancel(){
@@ -170,8 +297,10 @@ export class Controller {
     this.pending='';clearTimeout(this.timer)
     await this.cancel()
     this.from=this.live.lines.length;this.turnIndex=this.live.turns.length
+    this.cursor=this.turnIndex-1;this.positions=[];this.heardAt=this.from
     this.partial={}
-    this.screen=this.answer=this.model=this.input=this.image=this.error=this.signature=this.lastScreen=this.lastQuestion=''
+    this.read=0
+    this.frame=this.screen=this.answer=this.model=this.input=this.image=this.error=this.signature=this.lastScreen=this.lastQuestion=''
     this.warnings.delete('empty')
     this.render()
   }
@@ -199,10 +328,37 @@ export class Controller {
     this.finishing=false
     this.render()
   }
+  async prepareWork(item){
+    if(this.request||this.room.kind!=='work'||!item.notes||!this.room.sessions.includes(item))return
+    try{
+      const response=await this.requestAnswer({live:true,kind:'work',action:'workDraft',language:this.room.language,context:item.notes})
+      await this.save(item,{draft:response.text})
+    }catch(e){this.fail(e)}
+  }
   async notes(item){
-    let parts=chunks(timeline(item))
+    const parts=chunks(timeline(item,0,this.room.kind==='study'||(this.room.kind==='interview'&&!item.recording)))
     if(!parts.length)return
     const {language,kind}=this.room
+    if(kind==='study'&&item.turns.length){
+      const lang=language==='auto'?this.room.speech:language
+      const [guide,spoken]=({en:['Practice · suggested answers','What I said'],ru:['Для повторения · подсказки','Мои ответы'],uk:['Для повторення · підказки','Мої відповіді']})[lang]||['Practice','My answers']
+      const quote=text=>text.split('\n').map(line=>'> '+line.replace(/[\\*_<>[\]\x60]/g,'\\$&')).join('\n')
+      const replies=item.lines.filter(l=>l.source==='mic').map(l=>quote(l.text))
+      item.notes=['### '+guide,...item.turns.map((t,i)=>(i+1)+'. '+t.question+'\n\n'+quote(t.text)),
+        ...(replies.length?['### '+spoken,...replies]:[])].join('\n\n')
+      await this.save()
+      return
+    }
+    if(kind==='work'&&item.lines.length&&item.lines.every(l=>l.source==='system'&&question(l.text))){
+      item.notes='### '+({en:'Open questions',ru:'Открытые вопросы',uk:'Відкриті питання'}[language==='auto'?this.room.speech:language])+'\n'+item.lines.map(l=>'- '+l.text).join('\n')
+      await this.save()
+      return
+    }
+    if(kind==='interview'&&item.recording&&item.lines.length){
+      item.notes=interviewNotes(item,language==='auto'?this.room.speech:language)
+      await this.save()
+      return
+    }
     const summarize=async context=>(await this.requestAnswer({live:true,action:'notes',language,kind,context})).text
     try{
       const summaries=[]

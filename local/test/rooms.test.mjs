@@ -33,7 +33,9 @@ test('speech style and history limits',()=>{
  const req=liveTask({input:'What did I study?',style:'custom',custom:'one story',cv:'Verified course',history:['obsolete','second','recent'].map(question=>({question,text:'answer'}))})
  assert.match(req.messages[0].content,/one story/)
  assert.match(req.messages[0].content,/Verified course/)
- assert.equal(req.messages.length,6)
+ assert.equal(req.messages.length,2)
+ assert.doesNotMatch(req.messages.at(-1).content,/second|recent/)
+ assert.doesNotMatch(JSON.stringify(req),/"role":"assistant"/)
  assert.doesNotMatch(JSON.stringify(req),/obsolete/)
 })
 import {passRate} from '../live.mjs'

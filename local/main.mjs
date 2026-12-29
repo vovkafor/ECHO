@@ -1,5 +1,6 @@
+import {startUpdates} from './update.mjs'
 import {recorder} from './recorder.mjs'
-import {liveTask, passRate} from './live.mjs'
+import {liveTask, instantReply} from './live.mjs'
 import {app, BrowserWindow, ipcMain, safeStorage, Menu, screen, shell, systemPreferences} from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -115,13 +116,16 @@ const handlers = {
     const {config,keys} = read('router',{config:defaults,keys:{}})
     const mode = Object.hasOwn(modes,data.mode) && modes[data.mode]
     if (!mode && !data.live) throw Error('Выберите режим')
-    const computed=data.live&&passRate(data)
-    if(computed)return {text:computed,source:"ECHO · %",private:true,failures:[]}
+    if(data.live&&data.frameSession)data.image=meeting.frame(data.frameSession)
+    const computed=data.live&&instantReply(data)
+    if(computed)return {text:computed,source:"ECHO",private:true,failures:[]}
     const request = data.live ? liveTask(data) : task(data,mode)
-    if(data.live && data.context)request.format=text=>restoreDeadlines(text,data.context)
+    if(data.live && data.context && !request.format)request.format=text=>restoreDeadlines(text,data.context)
     active = new AbortController()
     try {
-      return await answer({...request,config,progress:event=>send({...event,requestId:data.requestId}),signal:active.signal,
+      return await answer({...request,config,progress:event=>{
+        if(!request.buffered||!event.delta)send({...event,requestId:data.requestId})
+      },signal:active.signal,
         keyFor:name=> keys[name] ? decrypt(keys[name]) : process.env[providers[name][1]]})
     } finally { active = null }
   },
@@ -170,6 +174,7 @@ app.whenReady().then(async()=>{
     win.once('closed',()=>fixture?.destroy())
   }
   register()
+  startUpdates(app,()=>meeting.active||!!active)
   await win.loadURL(url)
   void warm(settings().config).catch(()=>{})
   win.show()

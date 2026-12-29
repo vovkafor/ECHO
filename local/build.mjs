@@ -36,6 +36,8 @@ const theme = loadConfig(path.resolve('../tailwind.config.js'))
 theme.content = ['./*.jsx','../src/components/TopSearchPill.tsx','../src/components/ui/{TopPill,RollingTranscript}.tsx']
 const styles = await postcss([tailwind(theme)]).process(fs.readFileSync('../src/index.css','utf8'),{from:'../src/index.css'})
 fs.writeFileSync('out/style.css',styles.css + '\n' + fs.readFileSync('style.css','utf8'))
+const revision=fs.existsSync('../.git')?execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim():'standalone'
+fs.writeFileSync('out/revision',revision)
 const {name,version,license} = JSON.parse(fs.readFileSync('package.json'))
 fs.writeFileSync('out/package.json',JSON.stringify({name,productName:'ECHO',version,license,main:'main.cjs'}))
 const main = await build({

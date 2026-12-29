@@ -3,7 +3,7 @@ import Foundation
 @preconcurrency import ScreenCaptureKit
 import Speech
 import Vision
-import CoreImage
+import VideoToolbox
 import AVFoundation
 
 typealias Events = ([String:Any]) -> Void
@@ -26,9 +26,12 @@ final class Channel: @unchecked Sendable {
     private let mono=AVAudioFormat(standardFormatWithSampleRate:16000,channels:1)!
     private var converter:AVAudioConverter?
     private var utterance:[Float]=[], silence=0
+    private var previewAt=0
+    private let previewSlot=DispatchSemaphore(value:1)
     private var lead:[Float]=[]
     private var started=false, heard=false
     let emit:Events
+    var vocabulary=[String]()
     init?(_ name:String,_ locale:String,events:@escaping Events=stdoutEvent){
         self.emit=events
         guard let recognizer=SFSpeechRecognizer(locale:Locale(identifier:locale)),recognizer.supportsOnDeviceRecognition else {
@@ -74,11 +77,21 @@ final class Channel: @unchecked Sendable {
         }
         utterance.append(contentsOf:packet)
         silence=signal ? 0:silence+packet.count
-        if silence>=11000 || utterance.count>=16_000*15 {finish()}
+        if silence>=11000 || utterance.count>=16_000*15 {finish();return}
+        // Short mic previews share Apple's serial recognizer. Never queue stale work.
+        if name=="mic" && signal && utterance.count-previewAt>=19200 && previewSlot.wait(timeout:.now()) == .success {
+            previewAt=utterance.count
+            let sample=Array(utterance.suffix(64000)), at=ProcessInfo.processInfo.systemUptime
+            Channel.jobs.async(group:Channel.pending){
+                defer {self.previewSlot.signal()}
+                if ProcessInfo.processInfo.systemUptime-at<0.4 {self.transcribe(sample,at,preview:true)}
+            }
+        }
     }
     func finish(){
         let audio=utterance
         let valid=audio.count-silence>3200
+        previewAt=0
         utterance=[]
         started=false
         silence=0
@@ -87,10 +100,11 @@ final class Channel: @unchecked Sendable {
             Channel.jobs.async(group:Channel.pending){ self.transcribe(audio,at) }
         }
     }
-    private func transcribe(_ audio:[Float],_ at:Double){
+    private func transcribe(_ audio:[Float],_ at:Double,preview:Bool=false){
         let done=DispatchSemaphore(value:0)
         let req=SFSpeechAudioBufferRecognitionRequest()
         req.requiresOnDeviceRecognition=true
+        req.contextualStrings=vocabulary
         req.shouldReportPartialResults=true
         req.addsPunctuation=true
         let lock=NSLock()
@@ -101,7 +115,7 @@ final class Channel: @unchecked Sendable {
             if complete {return}
             if let result {
                 previous=result.bestTranscription.formattedString
-                self.emit(["type":"partial","text":previous,"source":self.name])
+                self.emit(["type":preview ? "reading":"partial","text":previous,"source":self.name])
             }
             if result?.isFinal==true || error != nil {done.signal()}
         }
@@ -115,12 +129,13 @@ final class Channel: @unchecked Sendable {
             req.append(chunk)
         }
         req.endAudio()
-        let status=done.wait(timeout:.now()+6)
+        let status=done.wait(timeout:.now()+(preview ? 0.9:6))
         lock.lock()
         complete=true
         let text=previous
         lock.unlock()
         task.cancel()
+        if preview {return}
         if !text.isEmpty {
             emit(["type":"line","source":name,"text":text,"lag":ProcessInfo.processInfo.systemUptime-at])
         } else if status == .timedOut {emit(["type":"warning","code":"recognition","source":name])}
@@ -142,10 +157,28 @@ final class Meeting: NSObject, SCStreamDelegate, SCStreamOutput, SCRecordingOutp
     let done = DispatchSemaphore(value:0)
     // Bound retained image memory while Vision loads its first language model.
     let slots = DispatchSemaphore(value:2)
-    let ci = CIContext()
+    private func render(_ pixels:CVPixelBuffer)->CGImage? {
+        var image:CGImage?
+        guard VTCreateCGImageFromCVPixelBuffer(pixels,options:nil,imageOut:&image)==noErr else {return nil}
+        return image
+    }
     let ocr = DispatchQueue(label:"echo.vision",qos:.utility)
     var system:Channel?, mic:Channel?
+    var vocabulary=[String]()
     var last = 0.0, screenText = ""
+    // Confine the retained source to the serial ScreenCaptureKit callback queue.
+    private var latest:CVPixelBuffer?
+    private var scheduled=false
+    func snapshot()->String {
+        guard let pixels=frames.sync(execute:{latest}), let image=render(pixels) else {return ""}
+        let scale=min(1,1280/Double(max(image.width,image.height)))
+        let w=Int(Double(image.width)*scale), h=Int(Double(image.height)*scale)
+        guard let ctx=CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:0,
+              space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue) else {return ""}
+        ctx.draw(image,in:CGRect(x:0,y:0,width:w,height:h))
+        guard let cg=ctx.makeImage() else {return ""}
+        return NSBitmapImageRep(cgImage:cg).representation(using:.jpeg,properties:[.compressionFactor:0.85])?.base64EncodedString() ?? ""
+    }
     var seen = Set<String>()
     let frames = DispatchQueue(label:"echo.samples")
     var stream:SCStream?
@@ -171,25 +204,48 @@ final class Meeting: NSObject, SCStreamDelegate, SCStreamOutput, SCRecordingOutp
         #if ECHO_MOVIE
         if seen.insert("screen").inserted {emit(["type":"frame"])}
         #endif
-        let now = ProcessInfo.processInfo.systemUptime
-        guard now-last > 2.4, let pixels = buffer.imageBuffer else {return}
+        guard let pixels = buffer.imageBuffer else {return}
         if let info = CMSampleBufferGetSampleAttachmentsArray(buffer,createIfNecessary:false) as? [[SCStreamFrameInfo:Any]],
            let raw = info.first?[.status] as? Int, raw != SCFrameStatus.complete.rawValue { return }
-        guard slots.wait(timeout:.now()) == .success else {return}
-        last = now
-        let frame = CIImage(cvPixelBuffer:pixels)
-        guard let image = ci.createCGImage(frame,from:frame.extent) else {slots.signal();return}
+        acceptFrame(pixels)
+    }
+    func acceptFrame(_ pixels:CVPixelBuffer){
+        let now = ProcessInfo.processInfo.systemUptime
+        latest=pixels
+        if scheduled {return}
+        scheduled=true
+        frames.asyncAfter(deadline:.now()+max(0,last+2.4-now)){self.scanLatest()}
+    }
+    private func scanLatest(){
+        scheduled=false
+        guard let pixels=latest else {return}
+        guard slots.wait(timeout:.now()) == .success else {
+            scheduled=true
+            frames.asyncAfter(deadline:.now()+0.4){self.scanLatest()}
+            return
+        }
+        last = ProcessInfo.processInfo.systemUptime
+        guard let image=render(pixels) else {slots.signal();emit(["type":"warning","code":"ocr"]);return}
         ocr.async {
             defer { self.slots.signal() }
             #if ECHO_MOVIE
             self.emit(["type":"ocr-start","width":image.width])
             #endif
-            let request = VNRecognizeTextRequest()
+            var request = VNRecognizeTextRequest()
             request.recognitionLanguages = ["en-US","ru-RU","uk-UA"]
             request.usesLanguageCorrection = false
             request.recognitionLevel = .accurate
             do {
-                try VNImageRequestHandler(cgImage:image).perform([request])
+                do {
+                    try VNImageRequestHandler(cgImage:image).perform([request])
+                } catch {
+                    // Accurate recognition can fail when its on-device model is unavailable.
+                    request = VNRecognizeTextRequest()
+                    request.recognitionLevel = .fast
+                    request.usesLanguageCorrection = false
+                    request.recognitionLanguages = ["en-US","ru-RU","uk-UA"]
+                    try VNImageRequestHandler(cgImage:image).perform([request])
+                }
                 let text = (request.results ?? []).compactMap{$0.topCandidates(1).first?.string}.joined(separator:"\n")
                 #if ECHO_MOVIE
                 self.emit(["type":"ocr-end","count":text.count])
@@ -198,7 +254,9 @@ final class Meeting: NSObject, SCStreamDelegate, SCStreamOutput, SCRecordingOutp
                     self.screenText = text
                     self.emit(["type":"screen","text":String(text.prefix(12000))])
                 }
-            } catch { self.emit(["type":"warning","code":"ocr"]) }
+            } catch {
+                self.emit(["type":"warning","code":"ocr"])
+            }
         }
     }
     // Without desktop access, ask the user for a source through the OS picker.
@@ -318,6 +376,8 @@ final class Meeting: NSObject, SCStreamDelegate, SCStreamOutput, SCRecordingOutp
         if auth == .authorized {
             system = Channel("system",args[2],events:emit)
             if config.captureMicrophone {mic = Channel("mic",args[2],events:emit)}
+            system?.vocabulary=vocabulary
+            mic?.vocabulary=vocabulary
         } else {emit(["type":"warning","code":"speech"])}
         let stream = SCStream(filter:filter,configuration:config,delegate:self)
         self.stream = stream
@@ -351,7 +411,7 @@ final class Meeting: NSObject, SCStreamDelegate, SCStreamOutput, SCRecordingOutp
             DispatchQueue.global().async { self.done.wait(); continuation.resume() }
         }
         capturing=false
-        frames.sync {system?.finish(); mic?.finish()}
+        frames.sync {latest=nil; system?.finish(); mic?.finish()}
         await Channel.drain(emit)
         emit(["type":"finished"])
     }

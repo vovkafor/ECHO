@@ -9,3 +9,6 @@ session.json
 router.json
 rooms.json
 Recordings/
+
+/ECHO.app/
+/.echo/

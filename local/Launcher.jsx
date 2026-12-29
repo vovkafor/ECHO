@@ -75,11 +75,21 @@ function Settings({c}){
   </div>
 }
 function Documents({c}){
+  const [hover,setHover]=useState('')
   const {room:r,t}=c
   const fields={cv:'CV',interviewNotes:t('Проверенные факты для интервью','Verified interview facts','Перевірені факти для інтерв’ю'),job:t('Вакансия','Job description','Вакансія')}
   return <div className="stack">
-    {Object.entries(fields).map(([key,label])=><div key={key}>
+    {Object.entries(fields).map(([key,label])=><div key={key} className={'doc-drop'+(hover===key?' hovering':'')}
+      onDragOver={e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();e.dataTransfer.dropEffect='copy';setHover(key)}}}
+      onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget))setHover('')}}
+      onDrop={e=>{
+        if(!e.dataTransfer.files.length)return
+        e.preventDefault()
+        setHover('')
+        if(!c.request)void c.dropPdf(e.dataTransfer.files,key)
+      }}>
       <div className="row"><strong>{label}</strong><span/><button disabled={!!c.request} onClick={()=>c.capture('file',key)}>{t('Из файла','Import file','З файлу')}</button></div>
+      {key==='cv'&&<small>{t('Перетащите PDF сюда','Drop a PDF here','Перетягніть PDF сюди')}{r.cv.length?' · '+r.cv.length+' '+t('симв.','chars','симв.'):''}</small>}
       <textarea aria-label={label} rows={key==='cv'?6:3} value={r[key]} onChange={e=>c.save(r,{[key]:e.target.value})}/>
     </div>)}
     <div className="row">{Object.entries({cv:t('Разбор CV','Review CV','Аналіз CV'),job:t('Разбор вакансии','Review role','Аналіз вакансії'),match:t('Сравнить','Compare','Порівняти')}).map(([key,name])=><button key={key} disabled={!!c.request} onClick={()=>c.career(key,name)}>{name}</button>)}</div>
@@ -101,6 +111,15 @@ function RoomForm({c,labels}){
     <button className="primary" disabled={!edit&&!name.trim()}><Check/>{edit?t('Сохранить','Save','Зберегти'):t('Создать','Create','Створити')}</button>
   </form>
 }
+function Result({c,item}){
+  const {t}=c
+  return <label>{t('Подтверждённый результат для следующей встречи','Confirmed update for the next meeting','Підтверджений результат для наступної зустрічі')}
+    <small> · {new Date(item.started).toLocaleDateString(c.data.lang)}</small>
+    <textarea rows={3} maxLength={3000} value={item.result||''} onChange={e=>c.save(item,{result:e.target.value})}
+      placeholder={t('Что сделал, что мешает, о чём спросить','What I finished, blockers, questions','Що зробив, перешкоди, питання')}/>
+  </label>
+}
+
 function Setup({c,labels,open}){
   const [granted,setGranted]=useState(true)
   useEffect(()=>{
@@ -110,6 +129,7 @@ function Setup({c,labels,open}){
     return ()=>window.removeEventListener('focus',refresh)
   },[])
   const {room:r,t}=c
+  const prior=r.kind==='work'&&r.sessions.find(s=>s.notes||s.result)
   const styles={brief:t('Коротко и точно','Short & direct','Коротко й точно'),natural:t('Разговорно','Conversational','Розмовно'),detail:t('С объяснением','With reasoning','З поясненням'),custom:t('Свой стиль','Custom','Свій стиль')}
   const toggle=(key,label,Icon)=><label className="toggle"><input id={key} type="checkbox" checked={r[key]} onChange={e=>c.save(r,{[key]:e.target.checked})}/><Icon/>{label}</label>
   return <section className="setup stack">
@@ -121,6 +141,7 @@ function Setup({c,labels,open}){
       <Select id="speech" label={t('Язык речи','Spoken language','Мова розмови')} value={r.speech} options={languages} onChange={speech=>c.save(r,{speech})}/>
       <Select id="language" label={t('Язык ответа','Answer language','Мова відповіді')} value={r.language} options={{...languages,auto:t('Как в вопросе','Match question','Як у запитанні')}} onChange={language=>c.save(r,{language})}/>
     </div>
+    {prior&&<Result c={c} item={prior}/>}
     {r.style==='custom'&&<textarea maxLength={600} rows={2} placeholder={t('Например, сначала результат, затем один пример без терминов','For example, start with the result and give one simple example','Наприклад, спочатку результат, далі один простий приклад')} value={r.custom} onChange={e=>c.save(r,{custom:e.target.value})}/>}
     <div className="row choices">
       {toggle('capture',t('Экран и звук','Screen & audio','Екран і звук'),Monitor)}
@@ -146,9 +167,22 @@ function Details({c,item}){
       <button disabled={!!c.request} onClick={()=>{if(confirm(t('Удалить запись вместе с видео и конспектом?','Delete this session, its video and notes?','Видалити запис разом із відео та конспектом?')))c.remove(item).catch(e=>c.fail(e))}}><Trash2/></button>
     </div>
     <h2>{new Date(item.started).toLocaleString(c.data.lang)}</h2>
-    {c.request?<p>{t('Составляю конспект…','Preparing notes…','Створюю конспект…')}</p>:item.notes?<article><h3>{t('Конспект','Notes','Конспект')}</h3><Markdown remarkPlugins={[gfm]}>{item.notes}</Markdown></article>:!!item.lines.length&&<button onClick={()=>c.notes(item)}>{t('Составить конспект','Generate notes','Створити конспект')}</button>}
+    {c.request?<p>{t('Обрабатываю…','Processing…','Обробляю…')}</p>:item.notes?<article><h3>{t('Конспект','Notes','Конспект')}</h3><Markdown remarkPlugins={[gfm]}>{item.notes}</Markdown></article>:!!item.lines.length&&<button onClick={()=>c.notes(item)}>{t('Составить конспект','Generate notes','Створити конспект')}</button>}
+    {c.room.kind==='work'&&item.notes&&<>
+      <details><summary>{t('Промпт с конспектом','Prompt with notes','Промпт із конспектом')}</summary>
+        <textarea readOnly rows={6} onFocus={e=>e.target.select()} value={t(
+          'Выдели мои поручения и сроки. Подготовь черновик результата по каждому. Укажи недостающие данные и вопросы. Не выдавай план за выполненную работу.',
+          'Identify my assignments and deadlines. Draft each deliverable, list missing inputs and questions. Never claim planned work was completed.',
+          'Виділи мої доручення та строки. Підготуй чернетку результату для кожного. Вкажи відсутні дані та питання. Не видавай план за виконану роботу.'
+        )+'\n\n'+item.notes}/>
+      </details>
+      <button disabled={!!c.request} onClick={()=>c.prepareWork(item)}>{t('Подготовить черновик локально','Draft locally','Підготувати чернетку локально')}</button>
+      {item.draft&&<article><h3>{t('Черновик ИИ · проверь перед переносом','AI draft · verify before reuse','Чернетка ШІ · перевір перед переносом')}</h3>
+        <Markdown remarkPlugins={[gfm]}>{item.draft}</Markdown></article>}
+      <Result c={c} item={item}/>
+    </>}
     {item.lines.length>0&&<details><summary>{t('Стенограмма','Transcript','Стенограма')} · {item.lines.length}</summary>
-      {item.lines.map((line,i)=><p key={i}><small>{speechTime(line.at)} · {line.source}</small> {line.text}</p>)}
+      {item.lines.map((line,i)=><p key={i}><small>{speechTime(line.at)} · {line.source}</small> {line.text}{line.original&&<small> ({t('Распознано','Raw speech','Розпізнано')} · {line.original})</small>}</p>)}
     </details>}
     {item.turns.map((row,i)=><article key={i}><h3>{row.question}</h3><Markdown remarkPlugins={[gfm]}>{row.text}</Markdown><small>{row.source}</small></article>)}
   </div>

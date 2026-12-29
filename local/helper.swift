@@ -59,10 +59,15 @@ func listen(_ locale: String) {
 
 let args = CommandLine.arguments
 switch args[1] {
+case "swap":
+    guard args.count == 4, args[2].hasSuffix("/ECHO.app"),
+          args[3] == String(args[2].dropLast(9)) + "/.echo/build/ECHO-darwin-arm64/ECHO.app",
+          renamex_np(args[2],args[3],UInt32(RENAME_SWAP)) == 0 else { fail("Update swap failed") }
 case "speech":
     listen(args[2])
 case "pdf":
-    guard let text = PDFDocument(url: URL(fileURLWithPath: args[2]))?.string else {
+    let doc = args.count > 2 ? PDFDocument(url: URL(fileURLWithPath: args[2])) : PDFDocument(data:FileHandle.standardInput.readDataToEndOfFile())
+    guard let text = doc?.string, !text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else {
         fail("PDF без текстового слоя. Используйте распознавание экрана.")
     }
     send(text)
@@ -71,8 +76,15 @@ case "ocr":
     request.recognitionLevel = .accurate
     request.recognitionLanguages = ["ru-RU","en-US","it-IT","uk-UA"]
     request.automaticallyDetectsLanguage = true
+    let data=FileHandle.standardInput.readDataToEndOfFile()
     do {
-        try VNImageRequestHandler(data: FileHandle.standardInput.readDataToEndOfFile()).perform([request])
+        do {try VNImageRequestHandler(data:data).perform([request])}
+        catch {
+            request.recognitionLevel = .fast
+            request.automaticallyDetectsLanguage = false
+            request.usesLanguageCorrection = false
+            try VNImageRequestHandler(data:data).perform([request])
+        }
         send((request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator:"\n"))
     } catch { fail(error.localizedDescription) }
 default: fail("Unknown operation")

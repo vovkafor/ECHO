@@ -19,7 +19,7 @@ export function recorder(root,send) {
     }
     return s.done
   }
-  async function begin({id,locale,mic},win,fixture,check){
+  async function begin({id,locale,mic,terms=[]},win,fixture,check){
     if(current || !['en-US','ru-RU','uk-UA'].includes(locale))throw Error('Recording unavailable')
     const target=file(id)
     if(fs.existsSync(target))throw Error('Duplicate recording')
@@ -45,7 +45,8 @@ export function recorder(root,send) {
       if(check)args.push('picker-'+check)
       else if(fixture)args.push(fixture.getMediaSourceId().split(':')[1])
       const native=require('./recording.node')
-      const status=native(JSON.stringify(args))
+      const vocabulary=terms.filter(s=>typeof s==='string'&&s.length<=60).slice(0,70)
+      const status=native(JSON.stringify({args,vocabulary}))
       if(status!=='ok')throw Error(status==='unsupported'?'macOS 15+ required':'Recording unavailable')
       s.native=native
       let resolveStart,rejectStart
@@ -94,5 +95,10 @@ export function recorder(root,send) {
     const error=await shell.openPath(file(id))
     if(error)throw Error(error)
   }
-  return {begin,end,video,get active(){return !!current}}
+  function frame(id){
+    const image=current?.id===id&&current.started&&!current.stopping&&current.native('frame')
+    if(!image)throw Error('ECHO · Нет кадра активной записи / No active recording frame')
+    return image
+  }
+  return {begin,end,video,frame,get active(){return !!current}}
 }

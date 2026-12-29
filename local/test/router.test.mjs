@@ -159,3 +159,18 @@ test('recap preserves the stated deadline and does not ask about a missing quest
   assert.equal(q.format('Макет к среду, отчёт к пятницу.'),'Макет к среде, отчёт к пятнице.')
   assert.equal(q.format('Отчёт в пятницу.'),'Отчёт в пятницу.')
 })
+
+test('photo code is transcribed privately before reasoning and never streams raw OCR',async t=>{
+ const seen=[],sent=[]
+ t.mock.method(global,'fetch',async(url,options)=>{
+   if(url.endsWith('/show'))return Response.json({})
+   const body=JSON.parse(options.body)
+   seen.push(body.messages.at(-1))
+   return Response.json({message:{content:seen.length===1?'print(1/0)':'division by zero'},done:true})
+ })
+ const response=await answer({config:{...defaults,cloud:true},messages:[{role:'user',content:'Find bug'}],image:'sample',readCode:true,progress:e=>{if(e.delta)sent.push(e.delta)}})
+ assert.equal(response.text,'division by zero')
+ assert.match(seen[1].content,/print\(1\/0\)/)
+ assert.equal(seen[1].images,undefined)
+ assert.deepEqual(sent,['division by zero'])
+})

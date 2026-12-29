@@ -20,21 +20,28 @@ private final class EventQueue: @unchecked Sendable {
     }
 }
 
+private struct RecordingRequest: Decodable {
+    let args:[String]
+    let vocabulary:[String]
+}
+
 @available(macOS 15.0,*)
 @MainActor private enum Session {
     static var current:Meeting?
     static var events=EventQueue()
     static func command(_ input:String)->String {
         if input=="poll" {return events.read()}
+        if input=="frame" {return current?.snapshot() ?? ""}
         if input=="stop" {current?.stop();return "ok"}
-        guard current==nil, let args=try? JSONDecoder().decode([String].self,from:Data(input.utf8)),
-              (5...6).contains(args.count) else {return "busy"}
+        guard current==nil, let request=try? JSONDecoder().decode(RecordingRequest.self,from:Data(input.utf8)),
+              (5...6).contains(request.args.count) else {return "busy"}
         let queue=EventQueue()
         events=queue
         let meeting=Meeting(events:queue.append)
+        meeting.vocabulary=request.vocabulary
         current=meeting
         Task {
-            do {try await meeting.run(args)}
+            do {try await meeting.run(request.args)}
             catch is CancellationError {queue.append(["type":"cancelled"])}
             catch {
                 queue.append(["type":"warning","code":"capture","detail":error.localizedDescription])
