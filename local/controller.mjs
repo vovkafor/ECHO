@@ -106,8 +106,15 @@ export class Controller {
     if(e.type==='screen'){
       this.frame=this.room.kind==='interview'?slideText(e.text):e.text
       const q=screenQuestion(this.frame,line=>{
-        if(this.room.kind==='interview'&&this.room.speech==='en'&&/^[а-яёіїє]/iu.test(line)&&!/[?？]$/.test(line))return false
-        return question(line)
+        if(this.room.kind!=='interview')return question(line)
+        if(/[.…]{2,}$|…$/u.test(line)||this.partial.system||this.pending&&this.pendingSpeech)return false
+        // OCR also sees partial captions and our own overlay. Require a standalone prompt.
+        const stem=line.replace(/[?？]+$/u,'').trim()
+        if(!question(stem))return false
+        if(!/[?？]$/u.test(line)&&/^(?:what|when|who|how|why|where|which|can|could|would|did|do|have|are|is)\b/i.test(line))return false
+        if(this.room.speech==='en'&&/^[а-яёіїє]/iu.test(line)&&!/[?？]$/.test(line))return false
+        const signature=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'').replace(/l/g,'i')
+        return ![this.lastQuestion,this.answer].some(s=>s&&signature(s).includes(signature(stem)))
       })
       this.screen=screenExcerpt(this.frame,q&&q!==this.lastScreen?'':this.screen)
       if(q && q!==this.lastScreen){

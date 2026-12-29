@@ -120,6 +120,8 @@ test('AI dictation repairs require relevant context and preserve programming eva
  const terms=vocabulary('AI agents and LLM evaluation')
  assert.match(normalizeSpeech('Jhené and traditional programming',terms),/GenAI/)
  assert.match(normalizeSpeech('large language model guard drill',terms),/guardrails/)
+ assert.equal(normalizeSpeech('LLM guard rails',terms),'LLM guardrails')
+ assert.equal(normalizeSpeech('bridge guard rails',terms),'bridge guard rails')
  assert.equal(normalizeSpeech('Jhené and her brother',terms),'Jhené and her brother')
  assert.equal(normalizeSpeech('What is eval in Python?',terms),'What is eval in Python?')
  assert.equal(normalizeSpeech('What is eval?',terms),'What is LLM evaluation?')

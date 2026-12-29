@@ -20,7 +20,7 @@ export function normalizeSpeech(text,terms=[]){
     if(/automation workflow/i.test(text))text=text.replace(/air handling/i,'error handling').replace(/monitoring and bugging/i,'monitoring and debugging')
     if(/traditional program|generative|language model/i.test(text))text=text.replace(/\b(?:Jhené|GNI)(?=\s|$)/gi,'GenAI')
     if(/AI agent/i.test(text))text=text.replace(/\bbrother system\b/gi,'broader system')
-    if(/LLM|language model/i.test(text))text=text.replace(/\bguard drills?\b/gi,'guardrails')
+    if(/LLM|language model/i.test(text))text=text.replace(/\bguard (?:drill|rail)s?\b/gi,'guardrails')
     text=text.replace(/^(what do you mean(?: by)? )observe abilities([?.]?)$/i,'$1observability$2')
       .replace(/^(what (?:is|are) )evals?([?.]?)$/i,'$1LLM evaluation$2')
   }

@@ -370,3 +370,20 @@ test('corrections redirect follow ups, complete new questions stay independent',
  assert.doesNotMatch(JSON.stringify(liveTask({input:'What is RLHF? Why is it important?',history}).messages),/optimize retrieval/)
  assert.ok(!spokenCue('cost'))
 })
+
+test('interview ignores subtitle fragments and OCR echoes but accepts complete screen questions',async()=>{
+ const c=await start('interview')
+ for(const text of ['the status of this payment?', 'would you handle', 'for the customer?', 'Can you explain your method of testi..', 'is its purpose?']){
+  say(c,text,'screen','screen')
+  assert.ok(!c.pending,text)
+ }
+ await prompt(c,'What is an AI agent?')
+ say(c,'What is an Al agent?','screen','screen')
+ assert.ok(!c.pending)
+ await prompt(c,'How would you test a cache?')
+ say(c,'How would you test a cache..','screen','screen')
+ assert.equal(c.live.lines.filter(l=>l.source==='screen').length,0)
+ say(c,'What does this SQL query do?','screen','screen')
+ assert.equal(c.pending,'What does this SQL query do?')
+ await c.finish()
+})
