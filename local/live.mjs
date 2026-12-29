@@ -171,6 +171,8 @@ export function liveTask({kind='interview', action='reply', language='en', style
       /RLHF/i.test(input)?'Expand RLHF as reinforcement learning from human feedback. Explain how ranking responses trains a reward model that guides the policy toward human preferences.':'',
       /AI agent/i.test(input)?'Define a software agent in one clause. Show how a support agent looks up an order and decides whether to escalate based on the status. Keep the example hypothetical and in third person.':'',
       /workflow|automation/i.test(input)&&/scalab|reliab|error handling|debugging/i.test(input)?'First cover queue workers and bounded retries for transient errors. Then mention both failure alerts and a trace ID for debugging. Use two short spoken sentences.':'',
+      /\b(?:genai|generative ai)\b/i.test(input)&&/traditional|rule.based|deterministic/i.test(input)
+        ?'Compare generating new content from learned patterns with following explicit rules. Use the same support ticket: code routes it by category, a model drafts a reply. Avoid numeric forecasting examples.':'',
       /real.world|practical example/i.test(input)?'Use one concrete example. For a comparison apply both options to the same task and explain the difference.':'',
       /observability/i.test(input)?'Explain how tracing model and tool calls helps locate a failure.':''
     ]:[],

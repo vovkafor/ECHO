@@ -213,3 +213,9 @@ test('experience with two tools can use one explicit CV action even if the model
   const different=task(question,{cv:'Built a Python service. Tested separate SQL queries.'})
   assert.doesNotMatch(result(different,[],''),/Python|SQL/)
 })
+
+test('a GenAI comparison distinguishes content generation from numeric prediction',()=>{
+  const text=task('How is generative AI different from traditional programming?').messages.at(-1).content
+  assert.match(text,/generate|draft/i)
+  assert.match(text,/forecast/i)
+})
