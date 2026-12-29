@@ -186,3 +186,12 @@ test('technical speech corrections need matching subject context',()=>{
   assert.equal(normalizeSpeech('Use retrieval or fine chewing?',terms),'Use retrieval or fine-tuning?')
   assert.equal(normalizeSpeech('Is fine chewing important?',terms),'Is fine chewing important?')
 })
+
+test('brief example focuses on the requested technology within the same job',()=>{
+  const job=task('Tell me about a time you optimized a process with Python and SQL.',{
+    cv:'Developer | Example 2020 – 2024\n• Integrated APIs and trained client teams.\n• Automated weekly imports with Python and SQL.'
+  })
+  const text=result(job,[1,2],'I integrated APIs and trained client teams. I automated weekly imports with Python and SQL.')
+  assert.match(text,/Python and SQL/)
+  assert.doesNotMatch(text,/trained|APIs/)
+})

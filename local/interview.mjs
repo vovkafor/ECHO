@@ -143,9 +143,9 @@ export function evidenceTask({input,cv,interviewNotes,history=[],style='brief',c
     if(requested&&!selected.some(f=>tokens(f.section+' '+f.text).includes(requested[1].toLowerCase())))return missing
     const primary=selected[0]
     const scoped=selected.filter(f=>intro||f.section===primary.section)
-    if(!intro&&scoped.length>1&&/^where\b/i.test(input)){
+    if(!intro&&scoped.length>1&&(/^where\b/i.test(input)||(style==='brief'&&example&&requested))){
       // Multiple activities within one employer do not imply the same stack.
-      const matching=scoped.filter(f=>rank(f.text)>0)
+      const matching=scoped.filter(f=>example&&requested?tokens(f.text).includes(requested[1].toLowerCase()):rank(f.text)>0)
       if(matching.length===1)scoped.splice(0,scoped.length,...matching)
     }
     const proof=scoped.map(f=>f.text).join(' ')
