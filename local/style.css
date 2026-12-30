@@ -178,3 +178,11 @@
 .echo .partner .reply{white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;width:100%;justify-content:space-between;margin-top:8px;background:#ffffff09;padding:12px 15px;line-height:1.55}
 .echo .partner .reply:hover{background:#ffffff12}
 .partner .reply svg{color:var(--tint)}
+
+.replay{max-height:var(--available);overflow:auto}
+.replay section{height:clamp(348px,calc(var(--available)*.46),390px)}
+.replay .spoken{position:relative;flex:1;min-height:0}
+.replay .subtitle{flex-shrink:0;-webkit-line-clamp:3;font-size:13px}
+.replay video{display:block;width:100%;margin:10px auto 0;border-radius:16px;background:#090e15;aspect-ratio:16/9;-webkit-app-region:no-drag}
+.replay section+video{max-height:calc(var(--available) - clamp(348px,calc(var(--available)*.46),390px) - 78px)}
+.replay header+video{max-height:calc(var(--available) - 78px)}

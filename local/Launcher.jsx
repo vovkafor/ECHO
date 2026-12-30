@@ -171,7 +171,13 @@ function Details({c,item}){
   return <div className="details stack">
     <div className="row">
       <button disabled={!!c.request} onClick={()=>{c.detail=null;c.render()}}>← {t('Все записи','All sessions','Усі записи')}</button>
-      <span/>{item.recording&&<button aria-description={t('Открыть видео встречи','Open the session video','Відкрити відео зустрічі')} onClick={()=>api.video({id:item.id}).catch(e=>c.fail(e))}><Video/> MP4</button>}
+      <span/>{item.recording&&item.turns.length>0&&<button className="primary" id="replay" onClick={async()=>{
+        try{
+          const source=await api.video({id:item.id,replay:true})
+          if(c.detail===item&&!c.live&&!c.panel){c.folded=false;c.replay={...source,timings:item.timings};c.render()}
+        }catch(e){c.fail(e)}
+      }}><Play/>{t('Смотреть с подсказками','Replay with answers','Дивитися з підказками')}</button>}
+      {item.recording&&<button aria-description={t('Открыть видео встречи','Open the session video','Відкрити відео зустрічі')} onClick={()=>api.video({id:item.id}).catch(e=>c.fail(e))}><Video/> MP4</button>}
       <button className="danger" aria-label={t('Удалить запись и конспект','Delete recording and notes','Видалити запис і конспект')} disabled={!!c.request} onClick={()=>{if(confirm(t('Удалить запись вместе с видео и конспектом?','Delete this session, its video and notes?','Видалити запис разом із відео та конспектом?')))c.remove(item).catch(e=>c.fail(e))}}><Trash2/></button>
     </div>
     <h2>{new Date(item.started).toLocaleString(c.data.lang)}</h2>

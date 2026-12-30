@@ -1,3 +1,4 @@
+import Replay from './Replay.jsx'
 import React,{useLayoutEffect,useEffect,useState,useRef,useReducer} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ArrowUp,ChevronDown,ChevronUp,ShieldCheck,Eye,RotateCcw,Square,Plus,Image,Monitor,X,FileImage,MessageCircleQuestion,StepForward,MessageSquarePlus,Code2,ChevronLeft,ChevronRight,AudioLines} from 'lucide-react'
@@ -127,7 +128,7 @@ function App(){
   const [c]=useState(()=>new Controller(render))
   const box=useRef()
   useEffect(()=>{c.load().catch(e=>c.fail(e));return c.unsubscribe},[])
-  const overlay=!!c.live
+  const overlay=!!(c.live||c.replay)
   useLayoutEffect(()=>{
     if(!c.data)return
     document.documentElement.lang=c.data.lang
@@ -147,7 +148,7 @@ function App(){
     <em>{privacy?<ShieldCheck/>:<Eye/>}{!overlay&&label}</em>
   </button>
   const notice=c.error&&<div role="alert" className="warning row">{c.error}<span/><button aria-label={t('Закрыть сообщение','Dismiss message','Закрити повідомлення')} onClick={()=>{c.error='';c.render()}}><X/></button></div>
-  const View=overlay?Overlay:Launcher
+  const View=c.replay?Replay:overlay?Overlay:Launcher
   return <div ref={box} className={'echo '+(overlay?'overlay':'desktop')}><View {...{c,brand,notice}}/><Hints/></div>
 }
 createRoot(document.getElementById('root')).render(<App/>)

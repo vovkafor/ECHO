@@ -1,3 +1,4 @@
+import {pathToFileURL} from 'node:url'
 import fs from 'node:fs'
 import path from 'node:path'
 import {shell,screen,systemPreferences} from 'electron'
@@ -89,9 +90,14 @@ export function recorder(root,send) {
       if(!s.native){current=null;s.complete(false)}
     }
   }
-  async function video({id,remove}){
+  async function video({id,remove,replay}){
     if(current?.id===id)throw Error('Recording in progress')
     if(remove)return fs.rmSync(file(id),{force:true})
+    if(replay){
+      const target=file(id)
+      await fs.promises.access(target)
+      return {url:pathToFileURL(target).href,height:screen.getPrimaryDisplay().workArea.height-24}
+    }
     const error=await shell.openPath(file(id))
     if(error)throw Error(error)
   }
