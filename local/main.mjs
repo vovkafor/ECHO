@@ -1,3 +1,4 @@
+import {codexReply,codexAvailable} from './codex.mjs'
 import {partnerTask} from './partner.mjs'
 import {startUpdates} from './update.mjs'
 import {recorder} from './recorder.mjs'
@@ -15,7 +16,7 @@ app.setName('ECHO')
 const root = app.commandLine.getSwitchValue('user-data-dir') || path.join(app.getPath('appData'), app.getName())
 app.setPath('userData',root)
 const url = pathToFileURL(path.join(__dirname,'index.html')).href
-let win, active, fixture
+let secondary, win, active, fixture
 const send = payload => {
   if (win && !win.isDestroyed()) win.webContents.send('local:event',payload)
 }
@@ -38,7 +39,7 @@ const encrypt = value => {
 const decrypt = value => safeStorage.decryptString(Buffer.from(value,'base64'))
 function settings() {
   const {config,keys} = read('router',{config:defaults,keys:{}})
-  return {hasDemo:fs.existsSync(path.join(__dirname,'demo.mp4')),config:{...defaults,...config},hasKeys:Object.keys(providers).filter(k=>keys[k] || process.env[providers[k][1]])}
+  return {codexAvailable,hasDemo:fs.existsSync(path.join(__dirname,'demo.mp4')),config:{...defaults,...config},hasKeys:Object.keys(providers).filter(k=>keys[k] || process.env[providers[k][1]])}
 }
 
 let floating = false, launcherBounds, overlayBounds, protectedContent = false
@@ -113,6 +114,13 @@ const handlers = {
     if (data === null) fs.rmSync(file('rooms'),{force:true})
     else write('rooms',encrypt(JSON.stringify(data)))
   },
+  async codex(data){
+    secondary?.abort()
+    if(!data)return
+    const job=secondary=new AbortController()
+    try{return await codexReply(data,job.signal)}
+    finally{if(secondary===job)secondary=null}
+  },
   async run(data) {
     if (active) throw Error('Дождитесь ответа или остановите генерацию')
     const {config,keys} = read('router',{config:defaults,keys:{}})
@@ -171,7 +179,7 @@ app.whenReady().then(async()=>{
     event.preventDefault()
     if(closing)return
     closing=true
-    active?.abort()
+    active?.abort();secondary?.abort()
     void meeting.end().finally(()=>win.close())
   })
   if(app.commandLine.hasSwitch('echo-fixture')&&app.commandLine.hasSwitch('user-data-dir')){
@@ -190,7 +198,7 @@ app.whenReady().then(async()=>{
 app.on('activate',()=>win?.show())
 app.on('window-all-closed',()=>app.quit())
 app.on('before-quit',()=>{
-  active?.abort()
+  active?.abort();secondary?.abort()
 
   void stopAudio()
 })

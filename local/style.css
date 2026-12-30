@@ -188,3 +188,6 @@
 .replay header+video{max-height:calc(var(--available) - 78px)}
 
 .float .subtitle{display:block;max-height:4.35em;overflow:auto;scrollbar-width:none}
+
+.float details summary{cursor:pointer;color:var(--tint);font-size:13px;padding:5px 8px}
+.float details .spoken{max-height:175px;font-size:17px}

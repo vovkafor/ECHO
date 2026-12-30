@@ -76,6 +76,7 @@ function Overlay({c,brand,notice}){
     ocr:t('Не удалось прочитать экран','Cannot read screen','Не вдалося прочитати екран'),
     empty:t('Напишите вопрос или дождитесь речи','Type a question or wait for speech','Напишіть запитання або дочекайтеся мовлення')
   }
+  const extra=!c.request&&c.cursor>=c.turnIndex&&c.live.turns[c.cursor]?.codex
   const disabled=c.starting||c.finishing
   const fold=()=>{c.folded=!c.folded;c.render()}
   const ask=t('Задать вопрос','Ask a question','Поставити запитання')
@@ -94,7 +95,9 @@ function Overlay({c,brand,notice}){
     {!c.folded&&<section>
       {notice}
       {[...c.warnings].map(key=><p className="warning" key={key}>{warnings[key]||key}</p>)}
-      <div className="row live-meta"><AudioLines/>{c.rec?t('Запись','Recording','Запис'):t('Чат','Chat','Чат')}{c.rec&&c.room.mic&&<button id="karaoke" aria-pressed={c.karaoke} aria-description={t('Подсвечивать слова, которые вы читаете вслух','Highlight words as you read aloud','Підсвічувати слова, які ви читаєте вголос')} onClick={()=>c.save(c.room,{karaoke:!c.karaoke})}>{t('Караоке','Karaoke','Караоке')} {c.karaoke?'✓':'–'}</button>}<span/>{c.model&&<small className="model">{c.model}</small>}</div>
+      <div className="row live-meta"><AudioLines/>{c.rec?t('Запись','Recording','Запис'):t('Чат','Chat','Чат')}{c.rec&&c.room.mic&&<button id="karaoke" aria-pressed={c.karaoke} aria-description={t('Подсвечивать слова, которые вы читаете вслух','Highlight words as you read aloud','Підсвічувати слова, які ви читаєте вголос')} onClick={()=>c.save(c.room,{karaoke:!c.karaoke})}>{t('Караоке','Karaoke','Караоке')} {c.karaoke?'✓':'–'}</button>}<span/>
+        {c.info.codexAvailable&&!c.liveOpenAI&&<button disabled={disabled} aria-pressed={!!c.hybrid} aria-description={t('Второй ответ через подписку ChatGPT','Second answer via ChatGPT plan','Друга відповідь через підписку ChatGPT')} onClick={()=>c.setHybrid(!c.hybrid)}>Codex {c.secondary?'…':c.hybrid?'✓':'–'}</button>}
+        {c.model&&<small className="model">{c.model}</small>}</div>
       {c.live.turns.length-c.turnIndex>1&&<div className="row history">
         <button disabled={disabled||!!c.request||c.cursor<=c.turnIndex} aria-label={back} aria-description={t('Вернуться к предыдущему ответу','Return to the previous answer','Повернутися до попередньої відповіді')} onClick={()=>c.move(-1)}><ChevronLeft/></button>
         <small>{c.cursor-c.turnIndex+1} / {c.live.turns.length-c.turnIndex}</small>
@@ -103,6 +106,8 @@ function Overlay({c,brand,notice}){
       {latest&&<p className="subtitle" title={latest}>{latest}</p>}
       {(c.answer||c.request)&&<div className={'spoken'+(codeCue(c.lastQuestion||'')?' code':'')} ref={output} aria-live="polite">{!c.answer?'…':!c.rec||!c.karaoke?c.answer:c.answer.split(/(\s+)/).map((part,i)=>
         i%2?part:<span key={i} className={i/2<c.read?'read':''} aria-current={i/2===c.read?'step':undefined}>{part}</span>)}</div>}
+      {c.codexError&&c.hybrid&&<small>{t('Codex недоступен. Проверьте вход через ChatGPT.','Codex unavailable. Check ChatGPT sign-in.','Codex недоступний. Перевірте вхід через ChatGPT.')}</small>}
+      {extra&&<details key={c.cursor}><summary>{extra.source}</summary><div className="spoken">{extra.text}</div></details>}
       <div className="actions row">
         <button className="primary" disabled={!!c.request||disabled} id="reply" aria-description={t('Ответить на введённый или последний услышанный вопрос','Answer the typed or last spoken question','Відповісти на введене або останнє почуте запитання')} onClick={()=>c.ask()}><MessageCircleQuestion/>{t('Ответить','Answer','Відповісти')}</button>
         <button id="continue" aria-description={c.canExtend?t('Добавить пример или деталь к текущему ответу','Add an example or detail to this answer','Додати приклад або деталь до цієї відповіді'):t('Доступно после готового ответа','Available once the answer is ready','Доступно після готової відповіді')} disabled={!c.canExtend} onClick={()=>c.extend()}><StepForward/>{c.extending?'…':t('Продолжить','Continue','Продовжити')}</button>

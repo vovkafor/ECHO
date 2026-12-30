@@ -117,3 +117,55 @@ test('interviewer previews update the overlay without generating a response or d
   assert.deepEqual(c.live.captions.map(cue=>cue.text),['How would','How would you test',''])
   await c.finish()
 })
+
+test('hybrid isolates spoken questions and keeps local text stable',async()=>{
+  const c=await session()
+  c.room.capture=false
+  api.run=async()=>({text:'Local',source:'test'})
+  const sent=[]
+  let resolve
+  api.codex=data=>{
+    if(!data)return Promise.resolve()
+    sent.push(data)
+    return new Promise(r=>resolve=r)
+  }
+  await c.start()
+  const q='How would you design a scalable payment service?'
+  await c.ask('reply',q,true,true)
+  c.hybrid=true
+  await c.ask('reply',q,true,false)
+  await c.ask('reply','Tell me about your project',true,true)
+  assert.equal(sent.length,0)
+  c.room.cv='Private CV'
+  c.screen='Private screen'
+  await c.ask('reply',q,true,true)
+  assert.deepEqual(sent,[{input:q,language:c.room.language,confirmed:true}])
+  assert.equal(c.answer,'Local')
+  resolve({text:'Alternative'})
+  await Promise.resolve()
+  assert.equal(c.live.turns.at(-1).codex.text,'Alternative')
+  assert.equal(c.answer,'Local')
+  await c.ask('reply',q,true,true)
+  c.setHybrid(false)
+  resolve({text:'Late'})
+  await Promise.resolve()
+  assert.equal(c.live.turns.at(-1).codex,undefined)
+})
+
+test('Codex can rescue a failed local answer, but never sees automatic screen text',async()=>{
+  const c=await session()
+  c.room.capture=false
+  await c.start()
+  c.hybrid=true
+  let calls=0
+  api.codex=async()=>{calls++;return {text:'Backup',source:'Codex'}}
+  api.run=async()=>{throw Error('offline')}
+  const q='How would you design a scalable payment service?'
+  c.live.lines.push({source:'screen',text:q,at:0})
+  await c.ask()
+  assert.equal(calls,0)
+  await c.ask('reply',q,true,true)
+  assert.equal(c.answer,'Backup')
+  assert.equal(c.live.turns.length,1)
+  assert.equal(c.live.turns[0].codex,undefined)
+})

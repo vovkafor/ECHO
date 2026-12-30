@@ -1,3 +1,4 @@
+import {technicalQuestion} from './hybrid.mjs'
 import {question,spokenCue,visualCue} from './live.mjs'
 import {appendLine,screenExcerpt,chunks,locales,migrate,room,screenQuestion,timeline} from './rooms.mjs'
 import {interviewNotes,visualEvidence,slideText} from './interview-notes.mjs'
@@ -88,7 +89,7 @@ export class Controller {
       const value=await api.capture(source)
       if(!value)return
       if(key)this.save(this.room,{[key]:value})
-      else if(source==='screen')this.input=value
+      else if(source==='screen')this.input=this.importedScreen=value
       else this.image=value
     }catch(e){this.fail(e)}
     this.render()
@@ -189,15 +190,48 @@ export class Controller {
     if(!this.pending||this.request||!this.live||this.finishing||this.starting)return
     const q=this.pending
     this.pending=''
-    void this.ask('reply',q,true)
+    void this.ask('reply',q,true,this.pendingSpeech)
   }
-  async start(openai=false){
+  setHybrid(value){
+    if(value&&(!this.info.codexAvailable||!confirm(this.t(
+      'Отправлять текст сложных технических вопросов в Codex через ChatGPT до конца встречи? В самом вопросе могут быть личные данные. Действуют лимиты подписки.',
+      'Send complex technical questions to Codex via ChatGPT for this meeting? Questions may contain personal data. Plan limits apply.',
+      'Надсилати складні технічні питання в Codex через ChatGPT до кінця зустрічі? У самих питаннях можуть бути особисті дані. Діють ліміти підписки.'
+    ))))return false
+    this.hybrid=value
+    if(!value)this.stopSecondary()
+    this.render()
+    return true
+  }
+  stopSecondary(){
+    if(!this.secondary)return
+    this.secondary=null
+    void api.codex(null).catch(()=>{})
+  }
+  async alternative(row,data){
+    this.secondary=row
+    try{
+      const result=await api.codex({...data,confirmed:true})
+      if(this.secondary===row&&result?.text)row.codex=result
+    }catch{
+      if(this.secondary===row)this.codexError=true
+    }finally{
+      if(this.secondary===row){
+        this.secondary=null
+        if(row.codex&&this.live?.turns.includes(row))void this.save()
+        this.render()
+      }
+    }
+  }
+  async start(openai=false,hybrid=false){
     if(this.live||this.request)return
+    if((openai&&hybrid)||!this.setHybrid(hybrid===true))return
     if(openai===true&&!confirm(this.t(
       'Отправлять в OpenAI текст для ответов на этой встрече? Он может включать расшифровку, CV, текст экрана и прошлые заметки. API оплачивается отдельно. Аудио и изображения остаются на Mac.',
       'Send answer prompts for this session to OpenAI? They can include transcripts, CV, screen text and prior notes. API charges apply. Audio and images stay on your Mac.',
       'Надсилати OpenAI текст для відповідей цієї зустрічі? Він може містити розшифрування, CV, текст екрана і попередні нотатки. API оплачується окремо. Аудіо й зображення залишаються на Mac.'
     )))return
+    this.codexError=false
     this.liveOpenAI=openai===true
     this.starting=true;this.error='';this.warnings.clear()
     this.live={id:crypto.randomUUID(),started:Date.now(),lines:[],turns:[],notes:''}
@@ -287,16 +321,18 @@ export class Controller {
     if(this.input.trim()&&!this.request)return this.ask()
     const q=this.newQuestion
     if(!q||this.finishing)return
+    const spoken=q===this.partial.system||!!(this.pendingSpeech&&q===this.pending)||
+      this.live.lines.slice(this.heardAt).some(l=>l.source==='system'&&l.text===q)
     clearTimeout(this.timer)
     if(this.request){
-      this.pending=q;this.pendingSpeech=true
+      this.pending=q;this.pendingSpeech=spoken
       this.render()
       return
     }
     this.pending=''
-    await this.ask('reply',q,true)
+    await this.ask('reply',q,true,spoken)
   }
-  async ask(action='reply',input=this.input,automatic=false){
+  async ask(action='reply',input=this.input,automatic=false,spoken=false){
     if(this.request||this.finishing||!this.live||this.starting)return
     const {style,kind,custom,language,cv,interviewNotes}=this.room
     const context=[timeline({...this.live,turns:[],lines:this.live.lines.slice(this.from).slice(-50)}),...Object.values(this.partial)].filter(Boolean).join('\n')
@@ -311,26 +347,53 @@ export class Controller {
     this.warnings.delete('empty')
     this.read=0
     this.error=this.answer=''
-    const spokenQuestion=!image&&action==='reply'
-      ?this.live.lines.slice(this.from).findLast(l=>l.source!=='mic'&&question(l.text))?.text:''
+    const spokenLine=!image&&action==='reply'
+      ?this.live.lines.slice(this.from).findLast(l=>l.source!=='mic'&&question(l.text)):null
+    const spokenQuestion=spokenLine?.text
     this.lastQuestion=input||spokenQuestion||(action==='code'?this.t('Код','Code','Код'):'')||this.lastScreen||context.slice(-130)||this.screen.slice(-130)||(image?this.t('Изображение','Image','Зображення'):'')
     if(!automatic)this.pending=''
     const at=this.elapsed
     const prior=kind==='work'&&this.room.sessions.find(s=>s!==this.live&&(s.result||s.notes))
     const brief=prior?'Confirmed results: '+(prior.result||'none').slice(0,3000)+'\nPrior notes (plans only): '+(prior.notes||'').slice(0,1600):''
     const frameSession=!image&&this.rec&&(action==='code'||visualCue(input||spokenQuestion||''))?this.live.id:undefined
+    this.stopSecondary()
+    this.codexError=false
+    let backup
+    const row={question:this.lastQuestion,at}
+    const q=input||spokenQuestion||''
+    const allowed=automatic?spoken:input?input!==this.importedScreen:spokenLine?.source==='system'
+    if(this.hybrid&&!onScreen&&!frameSession){
+      if(image&&!automatic&&confirm(this.t(
+        'Отправить прикреплённое изображение и введённый вопрос в Codex?',
+        'Send the attached image and typed question to Codex?',
+        'Надіслати прикріплене зображення та введене питання в Codex?'
+      )))backup=this.alternative(row,{input:input||'Explain the image and any code or errors shown.',language,image,manual:true,shareImage:true})
+      else if(!image&&allowed&&action==='reply'&&technicalQuestion(q))
+        backup=this.alternative(row,{input:q,language})
+    }
     const turn=this.requestAnswer({live:true,kind,action,language,style,custom:style==='custom'?custom:'',
       cv,interviewNotes,context:onScreen?'':context||(!input&&!this.screen&&!image?history.at(-1)?.question:''),
       screen:this.screen,input:input||spokenQuestion||'',
       brief,frameSession,history:onScreen?[]:history.slice(-2),image})
     this.inflight=turn
     try{
-      const response=await turn
+      let response
+      try{
+        response=await turn
+        if(!response?.text?.trim())throw Error('Empty answer')
+      }catch(error){
+        if(this.inflight!==turn)return
+        await backup
+        if(this.inflight!==turn)return
+        if(!row.codex)throw error
+        response=row.codex
+        delete row.codex
+      }
       if(this.inflight!==turn)return
       this.answer=response.text
       this.model=response.source
       this.cursor=this.live.turns.length
-      this.live.turns.push({...response,question:this.lastQuestion,at,answeredAt:(Date.now()-this.live.started)/1000})
+      this.live.turns.push(Object.assign(row,response,{answeredAt:(Date.now()-this.live.started)/1000}))
       if(!automatic){if(this.input===input)this.input='';this.image=''}
       this.save()
     }catch(e){
@@ -341,9 +404,10 @@ export class Controller {
         this.fail(e)
       }
     }
-    finally{if(this.inflight===turn)this.inflight=null;this.drain()}
+    finally{if(this.inflight===turn){this.inflight=null;this.render()}this.drain()}
   }
   async cancel(){
+    this.stopSecondary()
     const old=this.inflight
     this.inflight=null
     if(old){await api.stop();await old.catch(()=>{})}
