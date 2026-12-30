@@ -108,7 +108,7 @@ async function stream(route, messages, key, signal, progress, json, image, spoke
   return {text:result, model:actual}
 }
 
-export async function answer({config, messages, keyFor, progress = () => {}, signal, format, schema, image, localOnly, spoken, budget, readCode}) {
+export async function answer({config, messages, keyFor, progress = () => {}, signal, format, schema, image, localOnly, spoken, budget, readCode, openaiOnly}) {
   if(readCode&&image){
     const scan=await answer({config,signal,image,localOnly:true,spoken:true,budget:1100,
       progress:e=>{if(e.start)progress(e)},
@@ -123,7 +123,10 @@ export async function answer({config, messages, keyFor, progress = () => {}, sig
   const failures = []
   const chain=image ? {...config, engine:'ollama',port:config.engine==='ollama'?config.port:11434,
     local:config.vision || defaults.vision,cloud:false} : localOnly ? {...config,cloud:false} : config
-  for (const route of routes(chain)) {
+  const targets=openaiOnly && !localOnly && !image
+    ? [{name:'openai',url:providers.openai[0],model:'gpt-4.1-mini',timeout:config.remoteTimeout||45,remote:true}]
+    : routes(chain)
+  for (const route of targets) {
     signal?.throwIfAborted()
     const id = route.name + ' · ' + route.model
     const timer = AbortSignal.timeout(route.timeout * 1000)

@@ -1,3 +1,4 @@
+import {partnerTask} from './partner.mjs'
 import {startUpdates} from './update.mjs'
 import {recorder} from './recorder.mjs'
 import {liveTask, instantReply} from './live.mjs'
@@ -37,7 +38,7 @@ const encrypt = value => {
 const decrypt = value => safeStorage.decryptString(Buffer.from(value,'base64'))
 function settings() {
   const {config,keys} = read('router',{config:defaults,keys:{}})
-  return {config:{...defaults,...config},hasKeys:Object.keys(providers).filter(k=>keys[k] || process.env[providers[k][1]])}
+  return {hasDemo:fs.existsSync(path.join(__dirname,'demo.mp4')),config:{...defaults,...config},hasKeys:Object.keys(providers).filter(k=>keys[k] || process.env[providers[k][1]])}
 }
 
 let floating = false, launcherBounds, overlayBounds, protectedContent = false
@@ -118,9 +119,9 @@ const handlers = {
     const mode = Object.hasOwn(modes,data.mode) && modes[data.mode]
     if (!mode && !data.live) throw Error('Выберите режим')
     if(data.live&&data.frameSession)data.image=meeting.frame(data.frameSession)
-    const computed=data.live&&instantReply(data)
+    const computed=!data.partner&&data.live&&instantReply(data)
     if(computed)return {text:computed,source:"ECHO",private:true,failures:[]}
-    const request = data.live ? liveTask(data) : task(data,mode)
+    const request = data.partner ? partnerTask(data) : data.live ? liveTask(data) : task(data,mode)
     if(data.live && data.context && !request.format)request.format=text=>restoreDeadlines(text,data.context)
     let draft=''
     active = new AbortController()

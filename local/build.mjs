@@ -53,3 +53,7 @@ for(const input of [...Object.keys(main.metafile.inputs),...Object.keys(ui.metaf
   if (/premium|trial|licens(e|ing)|billing|telemetry|quota|donation|updat(er|eModal)/i.test(input) && !input.includes('node_modules/'))
     throw Error('Unexpected dependency: ' + input)
 }
+
+const demo='../Practice/ECHO-Demo.mp4'
+if(fs.existsSync(demo))fs.copyFileSync(demo,'out/demo.mp4')
+else fs.rmSync('out/demo.mp4',{force:true})

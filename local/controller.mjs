@@ -423,6 +423,7 @@ export class Controller {
   }
   async remove(item){
     if(item.recording)await api.video({id:item.id,remove:true})
+    this.room.partnerHistory=this.room.partnerHistory?.filter(h=>!h.ids.includes(item.id))
     this.room.sessions=this.room.sessions.filter(v=>v!==item)
     this.detail=null;this.save()
   }

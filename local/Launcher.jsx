@@ -1,3 +1,4 @@
+import Partner from './Partner.jsx'
 import React,{useState,useEffect,useRef} from 'react'
 import {Plus,Settings2,Check,Play,Trash2,FileText,ChevronRight,X,PenLine,BriefcaseBusiness,GraduationCap,MessagesSquare,Monitor,Mic,Sparkles,Video,ChevronDown,Clock3} from 'lucide-react'
 import {languages,speechTime} from './rooms.mjs'
@@ -66,11 +67,11 @@ function Settings({c}){
     {draft.cloud&&<>
       {field('backups',t('Провайдер/модель, через запятую','Provider/model, comma-separated','Провайдер/модель, через кому'))}
       {field('remoteTimeout',t('Таймаут, с','Timeout, s','Тайм-аут, с'),'number')}
-      {['openrouter','groq','openai'].map(name=><label key={name}>{name}<div className="row">
+      </>}
+      {(draft.cloud?['openrouter','groq','openai']:['openai']).map(name=><label key={name}>{name}<div className="row">
         <input type="password" autoComplete="off" value={keys[name]??''} placeholder={keys[name]===null?'—':c.info.hasKeys.includes(name)?'••••••••':'API key'} onChange={e=>setKeys({...keys,[name]:e.target.value})}/>
         <button aria-label={t('Удалить ключ','Remove key','Видалити ключ')} onClick={()=>setKeys({...keys,[name]:null})}><Trash2/></button>
       </div></label>)}
-    </>}
     <button className="primary" onClick={save}><Check/>{t('Сохранить','Save','Зберегти')}</button>
   </div>
 }
@@ -197,7 +198,7 @@ function Details({c,item}){
 export default function Launcher({c,brand,notice}){
   const {t,data,room:r}=c
   const labels={interview:t('Собеседование','Interview','Співбесіда'),study:t('Учёба','Study','Навчання'),work:t('Работа','Work','Робота')}
-  const panels={settings:t('Модели','Models','Моделі'),docs:t('CV и вакансия','CV & job','CV і вакансія'),add:t('Новая комната','New room','Нова кімната'),edit:t('Переименовать','Rename','Перейменувати')}
+  const panels={partner:t('Партнёр','Partner','Партнер'),demo:t('Демо · Интервью','Interview demo','Демо · Співбесіда'),settings:t('Модели','Models','Моделі'),docs:t('CV и вакансия','CV & job','CV і вакансія'),add:t('Новая комната','New room','Нова кімната'),edit:t('Переименовать','Rename','Перейменувати')}
   const dialog=useRef()
   useEffect(()=>{
     const node=dialog.current
@@ -208,6 +209,7 @@ export default function Launcher({c,brand,notice}){
   function open(panel){if(c.request)return;c.error='';c.panel=panel;c.render()}
   return <div className="home">
     <header>{brand}<span/><Select label="" name={t('Язык интерфейса','Interface language','Мова інтерфейсу')} id="interface"  value={data.lang} options={languages} onChange={lang=>c.save(data,{lang})}/>
+      <button id="partner" onClick={()=>open('partner')}><Sparkles/>{panels.partner}</button>
       <button id="settings" aria-label={panels.settings} disabled={!!c.request} onClick={()=>open('settings')}><Settings2/></button>
     </header>
     <div className="workspace">
@@ -223,6 +225,7 @@ export default function Launcher({c,brand,notice}){
         {c.detail?<Details c={c} item={c.detail}/>:<>
           <Setup {...{c,labels,open}}/>
           <h2 className="past"><Clock3/>{t('Мои записи','My sessions','Мої записи')}</h2>
+          {c.info.hasDemo&&<button id="demo" onClick={()=>open('demo')}><Play/>{panels.demo} · Python · 00:56</button>}
           {!r.sessions.length?<div className="empty"><EchoWave/><p>{t('Здесь появятся записи этой комнаты','Sessions in this room will appear here','Тут з’являться записи цієї кімнати')}</p></div>:
             r.sessions.map(item=><button aria-description={t("Открыть запись и конспект","Open session and notes","Відкрити запис і конспект")} className="entry" key={item.id} onClick={()=>{c.detail=item;c.render()}}>
               {item.recording?<Video/>:<FileText/>}<b>{item.turns[0]?.question||item.lines[0]?.text||labels[r.kind]}</b><span/><small>{new Date(item.started).toLocaleString(data.lang)}</small><ChevronRight/>
@@ -233,7 +236,11 @@ export default function Launcher({c,brand,notice}){
     {c.panel&&<dialog ref={dialog} className="modal stack" aria-labelledby="modal-heading" onCancel={e=>{e.preventDefault();open("")}}>
       <div className="row"><h2 id="modal-heading">{panels[c.panel]}</h2><span/><button aria-label={t('Закрыть','Close','Закрити')} disabled={!!c.request} onClick={()=>open('')}><X/></button></div>
       {notice}
-      {c.panel==='settings'?<Settings c={c}/>:c.panel==='docs'?<Documents c={c}/>:<RoomForm {...{c,labels}}/>}
+      {c.panel==='partner'?<Partner c={c}/>:c.panel==='demo'?<>
+        <video controls autoPlay playsInline src="./demo.mp4"/>
+        <div className="row">{['CV','Python','Tests','Q&A'].map((name,i)=><button key={i} onClick={()=>{const v=dialog.current.querySelector('video');v.currentTime=[0,15,32.6,45.5][i];void v.play()}}>{name}</button>)}</div>
+        <p>{t('Учебное резюме и синтез речи. Ответы локальной модели. Паузы сокращены.','Sample CV and synthetic voices. Local model answers. Pauses shortened.','Навчальне резюме й синтез мовлення. Відповіді локальної моделі. Паузи скорочені.')}</p>
+      </>:c.panel==='settings'?<Settings c={c}/>:c.panel==='docs'?<Documents c={c}/>:<RoomForm {...{c,labels}}/>}
     </dialog>}
   </div>
 }
