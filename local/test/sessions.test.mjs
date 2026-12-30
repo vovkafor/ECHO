@@ -99,3 +99,21 @@ test('long speech updates catch up after noisy or clipped previews',()=>{
   assert.equal(progress(text,'across several samples and other',0),10)
   assert.equal(progress(text,'the team',0),0)
 })
+
+test('interviewer previews update the overlay without generating a response or duplicating notes',async()=>{
+  const c=await session()
+  c.room.capture=false
+  c.room.auto=false
+  await c.start()
+  const send=(type,text)=>c.event({session:c.live.id,type,source:'system',text})
+  send('caption','How would')
+  send('caption','How would you test')
+  assert.equal(c.caption,'How would you test')
+  assert.equal(c.live.lines.length,0)
+  assert.equal(c.live.turns.length,0)
+  send('line','How would you test the API?')
+  assert.equal(c.caption,'')
+  assert.equal(c.live.lines.length,1)
+  assert.deepEqual(c.live.captions.map(cue=>cue.text),['How would','How would you test',''])
+  await c.finish()
+})

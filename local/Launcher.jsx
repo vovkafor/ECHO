@@ -157,11 +157,8 @@ function Setup({c,labels,open}){
       {r.capture&&toggle('auto',t('Автоответ','Auto answers','Автовідповідь'),Sparkles)}
       {r.capture&&r.mic&&toggle('karaoke',t('Караоке','Karaoke','Караоке'),MessagesSquare)}
     </div>
-    <div className="row">
-      <label className="toggle"><input id="live-openai" type="checkbox" checked={openai&&c.info.hasKeys.includes('openai')} disabled={!c.info.hasKeys.includes('openai')} onChange={e=>chooseOpenAI(e.target.checked)}/>
-        {t('Ответы через OpenAI','OpenAI answers','Відповіді через OpenAI')} · GPT-4.1 mini</label>
-      {!c.info.hasKeys.includes('openai')&&<button onClick={()=>open('settings')}>{t('Добавить ключ API','Add API key','Додати ключ API')}</button>}
-    </div>
+    {c.info.hasKeys.includes('openai')&&<label className="toggle"><input id="live-openai" type="checkbox" checked={openai} onChange={e=>chooseOpenAI(e.target.checked)}/>
+      {t('Ответы через OpenAI','OpenAI answers','Відповіді через OpenAI')} · GPT-4.1 mini</label>}
     {r.capture&&!granted&&<div className="row permission">
       <p>{t('Для запуска без выбора экрана разрешите ECHO запись экрана в macOS.','Allow screen capture in macOS to start without choosing a screen.','На початку виберіть екран або вікно. Для запуску одним натисканням дозвольте запис екрана для ECHO в macOS.')}</p>
       <button onClick={()=>api.screenSettings().catch(e=>c.fail(e))}>{t('Разрешения macOS','macOS permissions','Дозволи macOS')}</button>

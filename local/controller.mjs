@@ -112,6 +112,13 @@ export class Controller {
     if(this.karaoke&&e.source==='mic'&&this.answer&&['reading','partial','line'].includes(e.type)){
       this.read=progress(this.answer,e.text,this.read)
     }
+    if(e.source==='system'&&(e.type==='caption'||e.type==='line')){
+      this.caption=e.type==='caption'?e.text:''
+      if(this.caption||this.live.captions?.at(-1)?.text){
+        const cues=this.live.captions??=[]
+        cues.push({at:(Date.now()-this.live.started)/1000,text:this.caption})
+      }
+    }
     if(e.type==='partial')this.partial[e.source]=e.text
     if(e.type==='line'){
       delete this.partial[e.source]
@@ -200,7 +207,7 @@ export class Controller {
     this.terms=this.room.kind==='interview'?vocabulary(this.room.cv,this.room.interviewNotes):[]
     this.read=0
     this.frame=this.screen=this.lastScreen=this.signature=this.input=this.answer=this.model=this.pending=this.image=''
-    this.lastQuestion='';this.partial={};this.folded=false;this.panel='';this.detail=null
+    this.lastQuestion=this.caption='';this.partial={};this.folded=false;this.panel='';this.detail=null
     this.rec=false
     this.render()
     try{
@@ -323,7 +330,7 @@ export class Controller {
       this.answer=response.text
       this.model=response.source
       this.cursor=this.live.turns.length
-      this.live.turns.push({...response,question:this.lastQuestion,at})
+      this.live.turns.push({...response,question:this.lastQuestion,at,answeredAt:(Date.now()-this.live.started)/1000})
       if(!automatic){if(this.input===input)this.input='';this.image=''}
       this.save()
     }catch(e){
@@ -347,7 +354,7 @@ export class Controller {
     this.fragment=null
     this.from=this.live.lines.length;this.turnIndex=this.live.turns.length
     this.cursor=this.turnIndex-1;this.positions=[];this.heardAt=this.from
-    this.partial={}
+    this.caption='';this.partial={}
     this.read=0
     this.frame=this.screen=this.answer=this.model=this.input=this.image=this.error=this.signature=this.lastScreen=this.lastQuestion=''
     this.warnings.delete('empty')

@@ -115,10 +115,11 @@ final class Channel: @unchecked Sendable {
         utterance.append(contentsOf:packet)
         silence=signal ? 0:silence+packet.count
         if silence>=11000 || utterance.count>=16_000*15 {finish();return}
-        // Short mic previews share Apple's serial recognizer. Never queue stale work.
-        if name=="mic" && signal && utterance.count-previewAt>=19200 && previewSlot.wait(timeout:.now()) == .success {
+        // Keep partial captions separate from final questions and microphone reading.
+        let interval = name=="system" ? 14400 : 19200
+        if signal && utterance.count-previewAt>=interval && previewSlot.wait(timeout:.now()) == .success {
             previewAt=utterance.count
-            let sample=Array(utterance.suffix(64000)), at=ProcessInfo.processInfo.systemUptime
+            let sample=name=="system" ? SpeechGate.level(utterance) : Array(utterance.suffix(64000)), at=ProcessInfo.processInfo.systemUptime
             Channel.jobs.async(group:Channel.pending){
                 defer {self.previewSlot.signal()}
                 if ProcessInfo.processInfo.systemUptime-at<0.4 {self.transcribe(sample,at,preview:true)}
@@ -152,7 +153,9 @@ final class Channel: @unchecked Sendable {
             if complete {return}
             if let result {
                 previous=result.bestTranscription.formattedString
-                self.emit(["type":preview ? "reading":"partial","text":previous,"source":self.name])
+                if self.name != "system" {
+                    self.emit(["type":preview ? "reading":"partial","text":previous,"source":self.name])
+                }
             }
             if result?.isFinal==true || error != nil {done.signal()}
         }
@@ -172,7 +175,10 @@ final class Channel: @unchecked Sendable {
         let text=previous
         lock.unlock()
         task.cancel()
-        if preview {return}
+        if preview {
+            if name=="system" && !text.isEmpty {emit(["type":"caption","source":name,"text":text])}
+            return
+        }
         if !text.isEmpty {
             emit(["type":"line","source":name,"text":text,"lag":ProcessInfo.processInfo.systemUptime-at])
         } else if status == .timedOut {emit(["type":"warning","code":"recognition","source":name])}

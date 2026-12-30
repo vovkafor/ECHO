@@ -44,8 +44,7 @@ export default function Partner({c}){
         <span/><button disabled={cloud} aria-label={t('Фото · локально','Photo · local','Фото · локально')} onClick={image?()=>attach(''):photo}>{image?<><img width="44" src={'data:image/jpeg;base64,'+image}/><Trash2/></>:<ImagePlus/>}</button></div>
       {!tone&&<input aria-label={tones[0]} maxLength={300} placeholder={t('Мой стиль, например «Коротко, на ты»','My style, e.g. short and friendly','Мій стиль, наприклад «Коротко, на ти»')} value={r.partnerTone||''} onChange={e=>c.save(r,{partnerTone:e.target.value})}/>}
       <div className="row">
-        <label><input type="checkbox" disabled={!!image||!c.info.hasKeys.includes('openai')} checked={cloud} onChange={e=>setCloud(e.target.checked)}/> OpenAI API</label>
-        {!c.info.hasKeys.includes('openai')&&<small>{t('Ключ в настройках','Key in Settings','Ключ у налаштуваннях')}</small>}
+        {c.info.hasKeys.includes('openai')?<label><input type="checkbox" disabled={!!image} checked={cloud} onChange={e=>setCloud(e.target.checked)}/> OpenAI API</label>:<small>{t('На этом Mac','On this Mac','На цьому Mac')}</small>}
         <span/><button id="askPartner" disabled={!input.trim()} onClick={()=>send(false)}>{t('Спросить','Ask','Запитати')}</button>
         <button id="suggest" className="primary" disabled={!input.trim()} onClick={()=>send(true)}>{t('Предложить ответы','Suggest replies','Запропонувати відповіді')}</button>
       </div>

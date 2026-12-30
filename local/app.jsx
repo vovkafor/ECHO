@@ -80,7 +80,7 @@ function Overlay({c,brand,notice}){
   const fold=()=>{c.folded=!c.folded;c.render()}
   const ask=t('Задать вопрос','Ask a question','Поставити запитання')
   const stop=t('Завершить','End session','Завершити')
-  const latest=c.cursor>=c.turnIndex&&c.cursor<c.live.turns.length-1?c.lastQuestion:c.partial.system||c.newQuestion||c.lastQuestion||c.live.lines.at(-1)?.text
+  const latest=c.cursor>=c.turnIndex&&c.cursor<c.live.turns.length-1?c.lastQuestion:c.caption||c.partial.system||c.newQuestion||c.lastQuestion||c.live.lines.at(-1)?.text
   const back=t('Назад','Back','Назад'),forward=t('Вперёд','Forward','Далі')
   const foldLabel=c.folded?t('Развернуть подсказки','Expand answers','Розгорнути підказки'):t('Свернуть до таймера','Collapse to timer','Згорнути до таймера')
   const endHint=t('Завершить и сохранить конспект','End session and save notes','Завершити й зберегти конспект')

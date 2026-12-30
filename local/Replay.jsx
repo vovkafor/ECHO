@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {AudioLines,ChevronDown,ChevronUp,ChevronLeft,ChevronRight,Square,Play,Pause,ArrowUp,Copy,Check,RotateCcw} from 'lucide-react'
 import {speechTime} from './rooms.mjs'
-import {replayAt,replayTimes} from './replay.mjs'
+import {replayAt,replayTimes,replayCaption} from './replay.mjs'
 
 export default function Replay({c,brand}){
   const {t,replay:{url,timings,height},detail:{turns}}=c
@@ -10,6 +10,7 @@ export default function Replay({c,brand}){
   const [karaoke,toggle]=useState(c.karaoke),[copied,mark]=useState(null),[error,fail]=useState('')
   const times=replayTimes(turns,timings)
   const {index,visible}=replayAt(times,time)
+  const caption=replayCaption(c.detail,times,time)
   const row=visible?turns[index]:null
   const [input,edit]=useState(''),[extra,show]=useState(null)
   const clarification=visible&&extra?.index===index?extra:null
@@ -57,7 +58,7 @@ export default function Replay({c,brand}){
         <small>{index+1} / {turns.length}</small>
         <button id="next" disabled={index>=turns.length-1} aria-label={t('Далее','Next','Далі')} onClick={()=>seek(index+1)}><ChevronRight/></button>
       </div>
-      <p className="subtitle">{row?.question||t('Слушаем вопрос…','Listening to the question…','Слухаємо запитання…')}</p>
+      <p className="subtitle" ref={el=>{if(el)el.scrollTop=el.scrollHeight}}>{caption||t('Слушаем вопрос…','Listening to the question…','Слухаємо запитання…')}</p>
       <div className="spoken" ref={output}>{!visible?'…':!karaoke||clarification?text:words.map((word,i)=>i%2?word:<span key={i} aria-current={i===2*cursor?'step':undefined} className={i<cursor*2?'read':''}>{word}</span>)}</div>
       <div className="row actions">
         <button className="primary" onClick={play}>{paused?<Play/>:<Pause/>}{paused?t('Смотреть','Play','Дивитися'):t('Пауза','Pause','Пауза')}</button>

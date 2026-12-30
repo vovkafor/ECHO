@@ -186,3 +186,5 @@
 .replay video{display:block;width:100%;margin:10px auto 0;border-radius:16px;background:#090e15;aspect-ratio:16/9;-webkit-app-region:no-drag}
 .replay section+video{max-height:calc(var(--available) - clamp(348px,calc(var(--available)*.46),390px) - 78px)}
 .replay header+video{max-height:calc(var(--available) - 78px)}
+
+.float .subtitle{display:block;max-height:4.35em;overflow:auto;scrollbar-width:none}
