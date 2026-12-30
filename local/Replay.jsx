@@ -10,17 +10,19 @@ export default function Replay({c,brand}){
   const [karaoke,toggle]=useState(c.karaoke),[copied,mark]=useState(null),[error,fail]=useState('')
   const times=replayTimes(turns,timings)
   const {index,visible}=replayAt(times,time)
-  const row=turns[index]
+  const row=visible?turns[index]:null
   const [input,edit]=useState(''),[extra,show]=useState(null)
-  const clarification=extra?.index===index?extra:null
+  const clarification=visible&&extra?.index===index?extra:null
   const text=clarification?.text||row?.text
+  const [cloud,setCloud]=useState(false)
   async function ask(e){
     e.preventDefault()
     if(!input.trim()||c.request||!visible)return
     video.current.pause()
+    if(cloud&&!confirm(t('Передать в OpenAI ваш запрос, текущий вопрос и сохранённый ответ? API оплачивается отдельно.','Send your request, current question and saved answer to OpenAI? API charges apply.','Передати OpenAI запит, поточне питання і збережену відповідь? API оплачується окремо.')))return
     fail('')
     try{
-      const answer=await c.requestAnswer({live:true,partner:true,input,
+      const answer=await c.requestAnswer({live:true,partner:true,input,cloud,confirmed:cloud,
         meetings:[{notes:row.question}],history:[{question:row.question,answer:row.text}]})
       show({index,...answer});edit('')
     }catch(e){fail(e.message)}
@@ -55,22 +57,23 @@ export default function Replay({c,brand}){
         <small>{index+1} / {turns.length}</small>
         <button id="next" disabled={index>=turns.length-1} aria-label={t('Далее','Next','Далі')} onClick={()=>seek(index+1)}><ChevronRight/></button>
       </div>
-      <p className="subtitle">{row?.question||label}</p>
+      <p className="subtitle">{row?.question||t('Слушаем вопрос…','Listening to the question…','Слухаємо запитання…')}</p>
       <div className="spoken" ref={output}>{!visible?'…':!karaoke||clarification?text:words.map((word,i)=>i%2?word:<span key={i} aria-current={i===2*cursor?'step':undefined} className={i<cursor*2?'read':''}>{word}</span>)}</div>
       <div className="row actions">
         <button className="primary" onClick={play}>{paused?<Play/>:<Pause/>}{paused?t('Смотреть','Play','Дивитися'):t('Пауза','Pause','Пауза')}</button>
-        <button disabled={!row} onClick={()=>seek(index)}><RotateCcw/>{t('Повторить вопрос','Replay question','Повторити питання')}</button>
+        <button disabled={index<0} onClick={()=>seek(index)}><RotateCcw/>{t('Повторить вопрос','Replay question','Повторити питання')}</button>
         <button disabled={!visible} onClick={()=>navigator.clipboard.writeText(text).then(()=>mark(index)).catch(e=>fail(e.message))}>{copied===index?<Check/>:<Copy/>}{t('Копировать','Copy','Копіювати')}</button>
         <span/><button onClick={close}>{t('Конспект','Notes','Нотатки')}</button>
       </div>
       <form className="row composer" onSubmit={ask}>
         {clarification&&<button type="button" onClick={()=>show(null)}>{t('К ответу','Original','До відповіді')}</button>}
+        {c.info.hasKeys.includes('openai')&&<button type="button" aria-pressed={cloud} onClick={()=>setCloud(!cloud)}>{cloud?'OpenAI':'Mac'}</button>}
         <input aria-label={t('Ваш вопрос','Your question','Ваше питання')} onFocus={()=>video.current.pause()} value={input} onChange={e=>edit(e.target.value)} disabled={!visible||!!c.request} maxLength={1500} placeholder={c.request?'…':t('Ваш вопрос…','Your question…','Ваше питання…')}/>
-        <button disabled={!visible||!!c.request||!input.trim()} aria-label={t('Уточнить ответ локально','Ask locally','Уточнити локально')}><ArrowUp/></button>
+        <button disabled={!visible||!!c.request||!input.trim()} aria-label={t('Уточнить ответ','Ask','Уточнити')+(cloud?' · OpenAI':' · Mac')}><ArrowUp/></button>
       </form>
     </section>}
     {error&&<p role="alert" className="warning">{error}</p>}
     <video src={url} controls playsInline autoPlay ref={video} onTimeUpdate={e=>tick(e.target.currentTime)} onSeeked={e=>tick(e.target.currentTime)}
-      onPlay={()=>{pause(false);show(null)}} onSeeking={()=>show(null)} onPause={()=>pause(true)} onError={()=>fail(t('Не удалось открыть MP4','Cannot play MP4','Не вдалося відкрити MP4'))}/>
+      onPlay={()=>{pause(false);show(null)}} onSeeking={e=>{tick(e.target.currentTime);show(null)}} onPause={()=>pause(true)} onError={()=>fail(t('Не удалось открыть MP4','Cannot play MP4','Не вдалося відкрити MP4'))}/>
   </div>
 }

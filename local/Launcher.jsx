@@ -57,13 +57,13 @@ function Settings({c}){
   }
   return <div className="stack">
     <div className="fields">
-      <Select label={t('Сервер','Server','Сервер')} value={draft.engine} onChange={engine=>set({...draft,engine,port:engine==='ollama'?11434:1234})} options={{ollama:'Ollama',compatible:'OpenAI API · local'}}/>
+      <Select label={t('Сервер','Server','Сервер')} value={draft.engine} onChange={engine=>set({...draft,engine,port:engine==='ollama'?11434:1234})} options={{ollama:'Ollama',compatible:'OpenAI-compatible · local'}}/>
       {field('port',t('Порт','Port','Порт'),'number')}{field('timeout',t('Таймаут, с','Timeout, s','Тайм-аут, с'),'number')}
     </div>
     {field('local',t('Модели по приоритету, через запятую','Model priority, comma-separated','Моделі за пріоритетом, через кому'))}
     {field('vision',t('Фото и снимки экрана','Photos and screenshots','Фото та знімки екрана')+' · Ollama')}
     <label className="toggle"><input type="checkbox" checked={draft.cloud} onChange={e=>set({...draft,cloud:e.target.checked})}/>{t('Облачный резерв для анализа документов','Cloud fallback for document analysis','Хмарний резерв для аналізу документів')}</label>
-    <p>{t('Разговоры и подсказки обрабатываются на Mac. Облачный резерв может отправить CV и вакансию провайдеру и повлечь расходы.','Sessions stay on this Mac. Cloud fallback may send your CV and job description to a provider and incur charges.','Розмови й підказки залишаються на Mac. Резерв може передати CV і вакансію провайдеру та спричинити витрати.')}</p>
+    <p>{t('По умолчанию ответы обрабатываются на Mac. Облачный резерв может отправить CV и вакансию провайдеру и повлечь расходы.','Answers are local by default. Cloud fallback may send your CV and job description to a provider and incur charges.','За замовчуванням відповіді обробляються на Mac. Резерв може передати CV і вакансію провайдеру та спричинити витрати.')}</p>
     {draft.cloud&&<>
       {field('backups',t('Провайдер/модель, через запятую','Provider/model, comma-separated','Провайдер/модель, через кому'))}
       {field('remoteTimeout',t('Таймаут, с','Timeout, s','Тайм-аут, с'),'number')}
@@ -130,6 +130,7 @@ function Setup({c,labels,open}){
     return ()=>window.removeEventListener('focus',refresh)
   },[])
   const {room:r,t}=c
+  const [openai,chooseOpenAI]=useState(false)
   const prior=r.kind==='work'&&r.sessions.find(s=>s.notes||s.result)
   const styles={brief:t('Коротко и точно','Short & direct','Коротко й точно'),natural:t('Разговорно','Conversational','Розмовно'),detail:t('С объяснением','With reasoning','З поясненням'),custom:t('Свой стиль','Custom','Свій стиль')}
   const help={
@@ -156,13 +157,18 @@ function Setup({c,labels,open}){
       {r.capture&&toggle('auto',t('Автоответ','Auto answers','Автовідповідь'),Sparkles)}
       {r.capture&&r.mic&&toggle('karaoke',t('Караоке','Karaoke','Караоке'),MessagesSquare)}
     </div>
+    <div className="row">
+      <label className="toggle"><input id="live-openai" type="checkbox" checked={openai&&c.info.hasKeys.includes('openai')} disabled={!c.info.hasKeys.includes('openai')} onChange={e=>chooseOpenAI(e.target.checked)}/>
+        {t('Ответы через OpenAI','OpenAI answers','Відповіді через OpenAI')} · GPT-4.1 mini</label>
+      {!c.info.hasKeys.includes('openai')&&<button onClick={()=>open('settings')}>{t('Добавить ключ API','Add API key','Додати ключ API')}</button>}
+    </div>
     {r.capture&&!granted&&<div className="row permission">
       <p>{t('Для запуска без выбора экрана разрешите ECHO запись экрана в macOS.','Allow screen capture in macOS to start without choosing a screen.','На початку виберіть екран або вікно. Для запуску одним натисканням дозвольте запис екрана для ECHO в macOS.')}</p>
       <button onClick={()=>api.screenSettings().catch(e=>c.fail(e))}>{t('Разрешения macOS','macOS permissions','Дозволи macOS')}</button>
     </div>}
     <div className="row startrow">
       <p>{r.capture?t('С начала до остановки ECHO записывает экран и звук в MP4 на Mac. Начинайте с согласия участников.','ECHO records the screen and audio to a local MP4 until you stop. Get everyone’s consent before starting.','До зупинки ECHO записує екран і звук у MP4 на Mac. Починайте за згодою учасників.'):t('Текстовый чат без записи экрана и звука.','Text chat without screen or audio capture.','Текстовий чат без запису екрана та звуку.')}</p>
-      <span/><button className="primary go" id="go" aria-description={r.capture?t('Открыть оверлей и начать запись','Open the overlay and start recording','Відкрити оверлей і почати запис'):t('Открыть чат без записи','Open chat without recording','Відкрити чат без запису')} onClick={()=>c.start()}><Play fill="currentColor"/>{t('Начать','Go','Почати')}</button>
+      <span/><button className="primary go" id="go" aria-description={r.capture?t('Открыть оверлей и начать запись','Open the overlay and start recording','Відкрити оверлей і почати запис'):t('Открыть чат без записи','Open chat without recording','Відкрити чат без запису')} onClick={()=>c.start(openai&&c.info.hasKeys.includes('openai'))}><Play fill="currentColor"/>{t('Начать','Go','Почати')}</button>
     </div>
   </section>
 }

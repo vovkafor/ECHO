@@ -1,7 +1,7 @@
 import {partnerTask} from './partner.mjs'
 import {startUpdates} from './update.mjs'
 import {recorder} from './recorder.mjs'
-import {liveTask, instantReply} from './live.mjs'
+import {liveTask, instantReply, liveProvider} from './live.mjs'
 import {app, BrowserWindow, ipcMain, safeStorage, Menu, screen, shell, systemPreferences} from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -119,14 +119,15 @@ const handlers = {
     const mode = Object.hasOwn(modes,data.mode) && modes[data.mode]
     if (!mode && !data.live) throw Error('Выберите режим')
     if(data.live&&data.frameSession)data.image=meeting.frame(data.frameSession)
-    const computed=!data.partner&&data.live&&instantReply(data)
+    const provider=liveProvider(data)
+    const computed=!provider.openaiOnly&&!data.partner&&data.live&&instantReply(data)
     if(computed)return {text:computed,source:"ECHO",private:true,failures:[]}
     const request = data.partner ? partnerTask(data) : data.live ? liveTask(data) : task(data,mode)
     if(data.live && data.context && !request.format)request.format=text=>restoreDeadlines(text,data.context)
     let draft=''
     active = new AbortController()
     try {
-      return await answer({...request,config,progress:event=>{
+      return await answer({...request,...provider,config,progress:event=>{
         if(event.start)draft=''
         if(request.preview&&event.delta){
           draft+=event.delta

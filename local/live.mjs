@@ -255,3 +255,9 @@ function checkedDraft(text,notes){
   if(!safe)throw Error('ECHO · Draft contains unsupported dates or figures')
   return safe
 }
+
+// Only text turns from the current, opted-in session can override local routing.
+export function liveProvider(data){
+  return data.live && data.openaiSession===true && !data.partner && !data.image && !data.frameSession
+    ? {openaiOnly:true,localOnly:false} : {}
+}

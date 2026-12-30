@@ -1,3 +1,4 @@
+import {liveProvider,liveTask} from '../live.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {partnerTask,memory} from '../partner.mjs'
@@ -31,4 +32,18 @@ test('confirmed OpenAI turn uses only OpenAI',async t=>{
 test('missing results explicitly mark status unknown',()=>{
   const task=partnerTask({input:'Done?',meetings:[{notes:'Test imports'}]})
   assert.match(task.messages.at(-1).content,/Completion status UNKNOWN/)
+})
+
+test('session consent routes only live text to OpenAI, independently of fallback',async t=>{
+  const data={live:true,openaiSession:true,action:'reply',kind:'interview',language:'en',input:'What is regression testing?'}
+  for(const change of [{openaiSession:false},{openaiSession:'true'},{live:false},{partner:true},{image:'photo'},{frameSession:'id'}])
+    assert.deepEqual(liveProvider({...data,...change}),{})
+  const urls=[]
+  t.mock.method(globalThis,'fetch',async url=>{
+    urls.push(url)
+    return new Response('data: {"choices":[{"delta":{"content":"Regression tests check existing behavior."}}]}\n\ndata: [DONE]\n\n')
+  })
+  const result=await answer({...liveTask(data),...liveProvider(data),config:defaults,keyFor:()=> 'mock'})
+  assert.match(result.source,/openai/)
+  assert.deepEqual(urls,['https://api.openai.com/v1/chat/completions'])
 })

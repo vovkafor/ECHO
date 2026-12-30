@@ -184,8 +184,14 @@ export class Controller {
     this.pending=''
     void this.ask('reply',q,true)
   }
-  async start(){
+  async start(openai=false){
     if(this.live||this.request)return
+    if(openai===true&&!confirm(this.t(
+      'Отправлять в OpenAI текст для ответов на этой встрече? Он может включать расшифровку, CV, текст экрана и прошлые заметки. API оплачивается отдельно. Аудио и изображения остаются на Mac.',
+      'Send answer prompts for this session to OpenAI? They can include transcripts, CV, screen text and prior notes. API charges apply. Audio and images stay on your Mac.',
+      'Надсилати OpenAI текст для відповідей цієї зустрічі? Він може містити розшифрування, CV, текст екрана і попередні нотатки. API оплачується окремо. Аудіо й зображення залишаються на Mac.'
+    )))return
+    this.liveOpenAI=openai===true
     this.starting=true;this.error='';this.warnings.clear()
     this.live={id:crypto.randomUUID(),started:Date.now(),lines:[],turns:[],notes:''}
     this.fragment=null
@@ -217,7 +223,7 @@ export class Controller {
   async requestAnswer(args){
     this.request=crypto.randomUUID()
     this.render()
-    try{return await api.run({...args,requestId:this.request})}
+    try{return await api.run({...args,openaiSession:!!this.live&&this.liveOpenAI===true,requestId:this.request})}
     finally{this.request=null;this.render()}
   }
   move(step){
